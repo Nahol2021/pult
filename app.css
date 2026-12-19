@@ -450,10 +450,11 @@ body:not(.fokus) .fuss { display:none; }
 .flaeche { overflow-x:clip; overflow-clip-margin:8px; }
 
 /* ===== Schule (seit 19.12.): Fachfarben aus dem Stundenplan, dunkle lesbare Töne ===== */
-[data-fach="ma"] { --fach:#df6a6a; } [data-fach="de"] { --fach:#648be7; } [data-fach="en"] { --fach:#e0b000; } [data-fach="la"] { --fach:#a37ad6; }
-[data-fach="es"] { --fach:#4aa8e8; } [data-fach="gr"] { --fach:#a9b84a; } [data-fach="ge"] { --fach:#d9a07a; } [data-fach="ek"] { --fach:#5cc463; }
-[data-fach="re"] { --fach:#b5b5b5; } [data-fach="ch"] { --fach:#2cc2b6; } [data-fach="mu"] { --fach:#f29a46; } [data-fach="ku"] { --fach:#ec6aa8; }
-[data-fach="sp"] { --fach:#4caf6a; } [data-fach="rk"] { --fach:#9e9e9e; }
+/* Fachfarben, überarbeitet 19.12.: klar und hell auf Schwarz, nichts Matschiges (Geschichte: Kupfer statt Braun) */
+[data-fach="ma"] { --fach:#f27b72; } [data-fach="de"] { --fach:#7ba3ff; } [data-fach="en"] { --fach:#f2c94c; } [data-fach="la"] { --fach:#b894f5; }
+[data-fach="es"] { --fach:#5cbcf2; } [data-fach="gr"] { --fach:#bccb5e; } [data-fach="ge"] { --fach:#eba277; } [data-fach="ek"] { --fach:#6fd38e; }
+[data-fach="re"] { --fach:#c6c6cc; } [data-fach="ch"] { --fach:#45d3c4; } [data-fach="mu"] { --fach:#f7a85e; } [data-fach="ku"] { --fach:#f383b8; }
+[data-fach="sp"] { --fach:#62c983; } [data-fach="rk"] { --fach:#b4b4ba; }
 /* Fach nur als Farbpunkt (Konzept), sonst überall Pult-Türkis – Johan 19.12.: „zu viele Farben“ */
 @media (max-width:799px) { .navi nav { grid-template-columns:repeat(5,1fr); } }
 .punkt { width:10px; height:10px; border-radius:50%; background:var(--fach, var(--grau)); flex:none; display:inline-block; }
@@ -518,3 +519,10 @@ body:not(.fokus) .fuss { display:none; }
 .material { font-family:Georgia, serif; line-height:1.6; font-size:16px; background:var(--karte); border-radius:16px; padding:14px 16px; }
 .material .mz { display:flex; gap:10px; } .material .zn { flex:0 0 2.2ch; text-align:right; color:var(--grau2); font:12px/2.2 system-ui, sans-serif; }
 .material .mz:nth-child(5n) .zn { font-weight:700; color:var(--text); }
+
+/* ===== Look Schule (Johan 19.12.: Variante C) – neutral Weiß statt Türkis; das Fach nur als Punkt
+   und beim Lernen als Streifen oben + Fortschritt (nicht im Menü) ===== */
+body.schulbereich { --akzent:#f2f2f0; --akzent-text:#0b0b0c; --akzent-weich:rgba(255,255,255,.08); }
+body.schulbereich .schul-held { background:var(--karte); color:var(--text); box-shadow:inset 0 4px 0 var(--fach, var(--grau2)); }
+body.lernzone[data-fach]::before { content:""; position:fixed; top:0; left:0; right:0; height:4px; background:var(--fach); z-index:55; }
+body.lernzone[data-fach] .balken i { background:var(--fach); }

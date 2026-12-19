@@ -1163,15 +1163,22 @@
   // =========================================================
   // 8. Wegweiser
   // =========================================================
+  const fachSetzen = sp => { if (sp) document.body.dataset.fach = sp; else delete document.body.dataset.fach; };
+
   function route() {
     const [teil, id, id2] = location.hash.replace(/^#/, "").split("/");
     delete document.body.dataset.fach;
-    if (["schule", "schulrunde", "schulvok"].includes(teil)) {
+    const imSchulbereich = ["schule", "schulrunde", "schulvok"].includes(teil);
+    document.body.classList.toggle("schulbereich", imSchulbereich);
+    document.body.classList.toggle("lernzone", teil === "schulrunde" || teil === "schulvok" || (teil === "schule" && !!id));   // Fachstreifen: Arbeit-Seite und beim Lernen, nicht in der Übersicht
+    if (imSchulbereich) {
       zeigen("schule", h("p", { class: "klein", style: "padding:24px 0" }, "Lade …"));
       schuleLaden(id).then(ok => {
         if (location.hash.split("/")[0].slice(1) !== teil) return;
         if (!ok) return zeigen("schule", h("div", { class: "schule" }, h("h2", { class: "titel" }, "Schule"), h("div", { class: "karte" }, "Die Arbeiten konnten nicht geladen werden. Bist du online?")));
         const a = id && AV.arbeiten.find(x => x.id === id);
+        const naechsteArbeit = AV.arbeiten.filter(x => x.datum >= tag()).sort((x, y) => x.datum < y.datum ? -1 : 1)[0];
+        fachSetzen(a ? a.sprache : naechsteArbeit && naechsteArbeit.sprache);
         if (teil === "schulrunde" && a) { const s = schritteSchulrunde(id, id2), ab = AV.inhalte[id] && AV.inhalte[id].abschnitte.find(x => x.id === id2);
           return s.length ? ablauf(a.fach + " · " + (ab ? ab.titel : ""), s, { schule: { sprache: a.sprache, zurueck: "#schule/" + id } }) : seiteArbeit(id); }
         if (teil === "schulvok" && a) { const s = schritteSchulvok(id);

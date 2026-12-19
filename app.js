@@ -484,17 +484,23 @@
           h("a", { class: "knopf", href: "#schulvok/" + id }, faellig ? "Vokabeln üben" : "Trotzdem üben")) : null,
         inh.lernplan && inh.lernplan.length ? [h("div", { class: "abschnitt" }, "Was drankommt"), h("ul", { class: "lernplan" }, inh.lernplan.map(x => h("li", { html: md(x) })))] : null,
         h("div", { class: "abschnitt" }, "Abschnitte", h("span", {}, (inh.abschnitte || []).length)),
-        h("div", { class: "abschnitt-liste" }, (inh.abschnitte || []).map(ab => { const n = auswahlVon(ab).length;
+        h("div", { class: "abschnitt-liste" }, (inh.abschnitte || []).map(ab => { const n = schritteSchulrunde(id, ab.id).length;
           return h("div", { class: "ab-zeile" }, h("i", { class: "ab-symbol" }, ab.symbol || "·"),
             h("div", { class: "ab-text" }, h("b", {}, ab.titel), ab.kurz ? h("small", {}, ab.kurz) : null),
-            n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Üben · " + n) : null,
+            n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Lernen") : null,
             h("a", { class: "ab-knopf leise", href: original(id, ab.id) }, "Öffnen")); })),
-        h("p", { class: "klein hinweis-original" }, "„Üben“ läuft hier in Pult. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
+        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
   }
 
+  // Tipps, die nur die Bedienung der alten Seite erklären, fallen weg
+  const bedienTipp = b => b.typ === "tipp" && /So geht's|Lückenliste|Minuten|Lösung zeigen|auswerten/.test(b.html || "");
+  const erklBlock = b => (b.typ === "regel" && b.html) || (b.typ === "tafel" && Array.isArray(b.zeilen)) || (b.typ === "bild" && b.html) || (b.typ === "tipp" && b.html && !bedienTipp(b));
+  // Lernen: der Abschnitt in seiner Reihenfolge – erst die Erklärung, dann die Fragen dazu (höchstens 6 je Übung)
   function schritteSchulrunde(id, abId) {
     const inh = AV.inhalte[id], ab = inh && (inh.abschnitte || []).find(x => x.id === abId);
-    return ab ? mischen(auswahlVon(ab)).slice(0, 12).map(x => Object.assign({ typ: "schulfrage" }, x)) : [];
+    if (!ab) return [];
+    return (ab.bloecke || []).flatMap(b => erklBlock(b) ? [{ typ: "erklaerung", b }]
+      : auswahlVon({ bloecke: [b] }).length ? mischen(auswahlVon({ bloecke: [b] })).slice(0, 6).map(x => Object.assign({ typ: "schulfrage" }, x)) : []);
   }
   function schritteSchulvok(id) {
     const a = AV.arbeiten.find(x => x.id === id), vok = vokabelnVon(id), t = tag();
@@ -662,7 +668,7 @@
     const flaeche = h("div", { class: "flaeche" }), fuss = h("div", { class: "fuss" }), fussInnen = h("div", { class: "fuss-innen" });
     fuss.append(fussInnen);
     const ziel = schule ? schule.zurueck : lektionId || test ? "#lernen" : "#trainer";
-    if (schule) { spickKnopf.hidden = umKnopf.hidden = tonKnopf.hidden = true; document.body.dataset.fach = schule.sprache; }
+    if (schule) spickKnopf.hidden = umKnopf.hidden = tonKnopf.hidden = true;
     const abbrechen = () => { if (pos === 0 || confirm(test ? "Einstufung abbrechen? Deine Antworten gehen verloren." : schule ? "Runde abbrechen?" : "Lektion abbrechen? Dein Fortschritt in dieser Lektion geht verloren.")) location.hash = ziel; };
     zeigen(null, h("div", { class: "lektion-oben" }, h("button", { class: "zu-knopf", "aria-label": "Schließen", onclick: abbrechen }, ikon(I.zu, 20)),
       h("div", { class: "balken" }, balken), serieEl, spickKnopf, tonKnopf, umKnopf, zaehler), flaeche, fuss);
@@ -733,7 +739,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulvok, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -982,6 +988,16 @@
         ein.feld, p.fastEl, ein.tastatur, ein.hinweis));
     }
 
+    // --- Schule: Erklärung (Regel, Tafel, Bild, Tipp aus der Arbeitsvorbereitung) – lesen, dann weiter ---
+    function erklaerung(s) {
+      const b = s.b, inhalt = b.typ === "tafel"
+        ? h("div", { class: "tafel-rahmen" }, h("table", { class: "tafel" }, b.kopf ? h("tr", {}, b.kopf.map(k => h("th", { html: md(k) }))) : null,
+            b.zeilen.map(z => h("tr", {}, z.map((c, j) => h(j ? "td" : "th", { html: md(c), "data-k": j && b.kopf ? ohneMd(b.kopf[j] || "") : null }))))))
+        : h("div", { class: "erkl-text" + (b.typ === "bild" ? " erkl-bild" : ""), html: md(b.html) });
+      flaeche.append(h("div", { class: "aufgabe erkl" }, anweisung(b.typ === "tipp" ? "Tipp" : "Erklärung"),
+        b.titel ? h("h3", { class: "erkl-titel", html: md(b.titel) }) : null, inhalt, b.unter ? h("p", { class: "klein", html: md(b.unter) }) : null));
+      fussKnopf("Verstanden", weiter);
+    }
     // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---
     function schulfrage(s) {
       const f = s.f, richtig = f.o[f.a];

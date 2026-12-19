@@ -34,6 +34,28 @@
   const norm = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ς/g, "σ")
     .replace(/[.,!?;:·;«»"()/–-]/g, " ").replace(/\s+/g, " ").trim();
   const genau = s => String(s).toLowerCase().replace(/ς/g, "σ").replace(/[.,!?;:·;«»"()/–-]/g, " ").replace(/\s+/g, " ").trim();
+  // Wie nah ist eine getippte Antwort? "gleich" · "endung" (nur das Wortende anders) · "tippfehler" (ein Buchstabe) · "nein"
+  function abstand(a, b) { const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) { let vor = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, vor + (a[i - 1] === b[j - 1] ? 0 : 1)); vor = t; } }
+    return d[b.length]; }
+  function naehe(versuch, ziel) {
+    const a = norm(versuch), b = norm(ziel); if (a === b) return "gleich";
+    const wa = a.split(" "), wb = b.split(" "); if (wa.length !== wb.length) return "nein";
+    const anders = wa.map((w, i) => [w, wb[i]]).filter(([x, y]) => x !== y); if (anders.length !== 1) return "nein";
+    const [x, y] = anders[0]; let n = 0; while (n < x.length && n < y.length && x[n] === y[n]) n++;
+    if (n >= 2 && y.length - n <= 4 && x.length - n <= 4 && n >= y.length - 4) return "endung";
+    return y.length >= 4 && abstand(x, y) === 1 ? "tippfehler" : "nein";
+  }
+  // Übersetzung: weggelassenes/zusätzliches Personalpronomen (εγώ, εσύ …) gilt; ein einzelnes umgestelltes Wort auch.
+  // Stimmen alle Wörter, aber die Reihenfolge ist durcheinander → "reihenfolge" (Hinweis + zweiter Versuch)
+  const PRONOMEN = new Set(["εγω", "εσυ", "αυτοσ", "αυτη", "αυτο", "εμεισ", "εσεισ", "αυτοι", "αυτεσ", "αυτα"]);
+  function satzVergleich(versuch, ziel) {
+    const ohne = t => norm(t).split(" ").filter(w => w && !PRONOMEN.has(w)), a = ohne(versuch), b = ohne(ziel);
+    if (a.length !== b.length || a.slice().sort().join(" ") !== b.slice().sort().join(" ")) return "nein";
+    const lcs = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) lcs[i][j] = a[i - 1] === b[j - 1] ? lcs[i - 1][j - 1] + 1 : Math.max(lcs[i - 1][j], lcs[i][j - 1]);
+    return lcs[a.length][b.length] >= b.length - 1 ? "gleich" : "reihenfolge";
+  }
   const tag = (d = new Date()) => d.toLocaleDateString("sv-SE");               // 2026-12-12
   const plusTage = (n, d = new Date()) => { const x = new Date(d); x.setDate(x.getDate() + n); return tag(x); };
   const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -414,7 +436,9 @@
     }
     // Erst entdecken, dann erklären (Kursregel 2): kommt vor den Sätzen und vor dem Spickzettel
     if (l.entdecken) s.push({ typ: "entdecken", e: l.entdecken });
-    saetze.forEach((x, i) => s.push({ typ: i % 2 ? "bauen" : "luecke", satz: x }));
+    // Sätze: Auswahl → Legen → Lücke tippen → Übersetzen. In Übungslektionen zuerst die Tipp-Übungen (dort ist alles schon bekannt).
+    const MUSTER = l.wiederholen ? ["lueckeTippen", "uebersetzen", "bauen", "luecke"] : ["luecke", "bauen", "lueckeTippen", "uebersetzen"];
+    saetze.forEach((x, i) => { let t = MUSTER[i % 4]; if (t === "uebersetzen" && x.g.split(" ").length > 7) t = "bauen"; s.push({ typ: t, satz: x }); });
     // Hören und Sprechen: je 2 Sätze (kurze zuerst zum Sprechen); fallen beim Abspielen weg, wenn Ton/Mikrofon fehlen
     const mitTon = mischen(saetze.filter(x => tonVon(x.g)));
     mitTon.slice(0, 2).forEach(x => s.push({ typ: "hoeren", satz: x }));
@@ -621,7 +645,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -755,9 +779,9 @@
       fuss.className = "fuss"; fussInnen.replaceChildren(h("div", { class: "fuss-zeile" }, h("div", { class: "fuss-info" }, "Tippe aufs Mikrofon und sprich. Nochmal tippen = fertig.")));
     }
 
-    function tippen(s) {
-      const [g, u, d] = s.w;
-      const feld = h("input", { class: "eingabe", lang: "el", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", placeholder: "auf Griechisch …", "aria-label": "Antwort" });
+    // Griechisches Eingabefeld mit Bildschirm-Tastatur (für alle Tipp-Übungen)
+    function tippEingabe(platzhalter, beiEnter) {
+      const feld = h("input", { class: "eingabe", lang: "el", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", placeholder: platzhalter, "aria-label": "Antwort" });
       // Griechische Standardbelegung: lateinische Taste → griechischer Buchstabe
       const REIHEN = [["w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l"], ["z", "x", "c", "v", "b", "n", "m"]];
       const BELEGUNG = { w: "ς", e: "ε", r: "ρ", t: "τ", y: "υ", u: "θ", i: "ι", o: "ο", p: "π", a: "α", s: "σ", d: "δ", f: "φ", g: "γ", h: "η", j: "ξ", k: "κ", l: "λ", z: "ζ", x: "χ", c: "ψ", v: "ω", b: "β", n: "ν", m: "μ" };
@@ -776,25 +800,15 @@
       // Akzent auf den Vokal vor dem Cursor (sonst den nächsten Vokal davor im selben Wort); nochmal = wieder weg
       const akzent = () => { const pos = feld.selectionStart ?? feld.value.length, v = feld.value;
         for (let i = pos - 1; i >= 0 && !/\s/.test(v[i]); i--) if (AKZENT[v[i]]) { feld.setRangeText(AKZENT[v[i]], i, i + 1, "preserve"); feld.setSelectionRange(pos, pos); geaendert(); return; } };
-      const taste = (z, unter, klick, klasse = "") => { const k = h("button", { class: klasse, tabindex: "-1", onmousedown: e => e.preventDefault(), onclick: () => { klick(); feld.focus(); } },
-        h("span", {}, z), unter ? h("small", {}, unter) : null); return k; };
+      const taste = (z, unter, klick, klasse = "") => h("button", { class: klasse, tabindex: "-1", onmousedown: e => e.preventDefault(), onclick: () => { if (!feld.disabled) { klick(); feld.focus(); } } },
+        h("span", {}, z), unter ? h("small", {}, unter) : null);
       const tastatur = h("div", { class: "tastatur", lang: "el" }, REIHEN.map((reihe, r) => h("div", { class: "reihe" },
         r === 2 ? taste("´", "'", akzent, "breit akzent") : null,
         reihe.map(t => { const k = taste(BELEGUNG[t], t, () => einfuegen(BELEGUNG[t])); knopfVon[BELEGUNG[t]] = k; return k; }),
         r === 2 ? taste("⌫", null, loeschen, "breit") : null)),
         h("div", { class: "reihe" }, taste("Leertaste", null, () => einfuegen(" "), "leer")));
-      let hilfe = 0;
-      const tipp = h("button", { class: "tipp", onclick: () => { hilfe = Math.min(g.length, hilfe + 1); feld.placeholder = g.slice(0, hilfe) + "…"; tipp.textContent = hilfe >= g.length ? "ganz verraten" : "Tipp: noch ein Buchstabe"; } }, "Tipp: erster Buchstabe");
-      const pruefen = fussKnopf("Prüfen", () => {
-        feld.value = feld.value.replace(/σ(?=[\s.,!;;?]|$)/g, "ς");
-        feld.disabled = true; tastatur.remove(); tipp.remove();
-        const ok = norm(feld.value) === norm(g), akz = ok && genau(feld.value) !== genau(g);
-        if (ok) sprich(g);
-        rueckmeldung(ok, { fast: akz, loesung: h("span", {}, h("span", { class: "g", lang: "el" }, g), " · " + u), warum: akz ? "Nur der Akzent fehlt oder sitzt falsch – zählt trotzdem." : null }, s, g);
-      }, false);
-      feld.addEventListener("input", () => { pruefen.disabled = !feld.value.trim(); });
       feld.addEventListener("keydown", e => {
-        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!pruefen.disabled && !feld.disabled) pruefen.click(); return; }
+        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!feld.disabled) beiEnter(); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.length === 1 ? e.key.toLowerCase() : "";
         if (BELEGUNG[k]) { e.preventDefault(); einfuegen(e.key === e.key.toUpperCase() && e.key !== k ? BELEGUNG[k].toUpperCase() : BELEGUNG[k]); return; }
@@ -804,10 +818,80 @@
         if (e.key === "Backspace") { const kk = tastatur.querySelector(".breit:not(.akzent)"); if (kk) { kk.classList.remove("leuchtet"); void kk.offsetWidth; kk.classList.add("leuchtet"); } }
       });
       feld.addEventListener("blur", () => { if (!feld.disabled) { const p = feld.selectionStart; schlussSigma(); feld.setSelectionRange(p, p); } });
-      flaeche.append(h("div", { class: "aufgabe" }, anweisung("Schreib es auf Griechisch", tipp), h("p", { class: "frage de-frage" }, d), feld, tastatur,
-        h("div", { class: "hinweis-tasten" }, matchMedia("(hover:hover)").matches
-          ? "Tipp einfach auf deiner Tastatur: d → δ, u → θ, v → ω. Akzent: ' hinter dem Vokal."
-          : "Akzent: erst den Vokal, dann ´ – er landet auf dem Vokal vor dem Cursor.")));
+      const hinweis = h("div", { class: "hinweis-tasten" }, matchMedia("(hover:hover)").matches
+        ? "Tipp einfach auf deiner Tastatur: d → δ, u → θ, v → ω. Akzent: ' hinter dem Vokal."
+        : "Akzent: erst den Vokal, dann ´ – er landet auf dem Vokal vor dem Cursor.");
+      const wert = () => (feld.value = feld.value.replace(/σ(?=[\s.,!;;?]|$)/g, "ς"));
+      const fertig = () => { wert(); feld.disabled = true; tastatur.remove(); hinweis.remove(); };
+      return { feld, tastatur, hinweis, wert, fertig };
+    }
+
+    // Prüfen mit „Fast!“: Ist nur die Endung falsch oder ein Buchstabe vertippt, gibt es einmal einen Hinweis und noch einen Versuch
+    function tippPruefen(ein, ziel, { satz = false, fertig }) {
+      let zweiter = false;
+      const fastEl = h("div", { class: "fast-hinweis", hidden: true });
+      const pruefen = fussKnopf("Prüfen", () => {
+        const v = ein.wert(), sv = satz ? satzVergleich(v, ziel) : "nein", nah = sv !== "nein" ? sv : naehe(v, ziel), richtig = nah === "gleich";
+        if (!richtig && !zweiter && nah !== "nein") {
+          zweiter = true; fastEl.hidden = false;
+          fastEl.textContent = { endung: "Fast – nur die Endung stimmt nicht.", tippfehler: "Fast – ein Buchstabe stimmt nicht.", reihenfolge: "Alle Wörter stimmen – nur die Reihenfolge nicht." }[nah] + " Versuch's noch einmal.";
+          fastEl.classList.remove("pop"); void fastEl.offsetWidth; fastEl.classList.add("pop"); ein.feld.focus(); return;
+        }
+        ein.fertig(); fastEl.hidden = true; fertig(richtig, v, { zweiter, nah });
+      }, false);
+      ein.feld.addEventListener("input", () => { pruefen.disabled = !ein.feld.value.trim(); });
+      return { pruefen, fastEl };
+    }
+    const akzentWarum = (v, ziel) => genau(v) !== genau(ziel) ? "Achte auf den Akzent – zählt trotzdem." : null;
+
+    function tippen(s) {
+      const [g, u, d] = s.w;
+      let p; const ein = tippEingabe("auf Griechisch …", () => !p.pruefen.disabled && p.pruefen.click());
+      let hilfe = 0;
+      const tipp = h("button", { class: "tipp", onclick: () => { hilfe = Math.min(g.length, hilfe + 1); ein.feld.placeholder = g.slice(0, hilfe) + "…"; tipp.textContent = hilfe >= g.length ? "ganz verraten" : "Tipp: noch ein Buchstabe"; } }, "Tipp: erster Buchstabe");
+      p = tippPruefen(ein, g, { fertig: (ok, v, { zweiter }) => { tipp.remove();
+        const akz = ok ? akzentWarum(v, g) : null; if (ok) sprich(g);
+        rueckmeldung(ok, { fast: !!akz, titel: ok && zweiter ? "Jetzt stimmt's!" : null, loesung: h("span", {}, h("span", { class: "g", lang: "el" }, g), " · " + u), warum: akz }, s, g); } });
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung("Schreib es auf Griechisch", tipp), h("p", { class: "frage de-frage" }, d), ein.feld, p.fastEl, ein.tastatur, ein.hinweis));
+    }
+
+    // Lücke selbst eintippen (statt auswählen)
+    function lueckeTippen(s) {
+      const x = s.satz, teile = x.g.split(" "), idx = teile.findIndex(t => norm(t) === norm(x.luecke));
+      if (idx < 0) return luecke(s);
+      const ziel = teile[idx].replace(/[.,!;;?]+$/, ""), zeichen = teile[idx].slice(ziel.length);
+      const lueckenEl = h("span", { class: "luecke" }, ziel);
+      const satz = h("p", { class: "frage", lang: "el" }, teile.map((t, i) => i === idx ? [lueckenEl, zeichen, " "] : [griechisch(t), " "]));
+      let p; const ein = tippEingabe("fehlendes Wort …", () => !p.pruefen.disabled && p.pruefen.click());
+      let hilfe = 0;
+      const tipp = h("button", { class: "tipp", onclick: () => { hilfe = Math.min(ziel.length, hilfe + 1); ein.feld.placeholder = ziel.slice(0, hilfe) + "…"; tipp.textContent = hilfe >= ziel.length ? "ganz verraten" : "Tipp: noch ein Buchstabe"; } }, "Tipp: erster Buchstabe");
+      p = tippPruefen(ein, ziel, { fertig: (ok, v, { zweiter }) => { tipp.remove();
+        lueckenEl.classList.add(ok ? "gut" : "nein", "gefuellt"); const akz = ok ? akzentWarum(v, ziel) : null; if (ok) sprich(x.g);
+        rueckmeldung(ok, { fast: !!akz, titel: ok && zweiter ? "Jetzt stimmt's!" : null, loesung: ok ? null : h("span", { class: "g", lang: "el" }, x.g), warum: ok ? akz : x.warum }, s); } });
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(x.frage ? x.frage + " – tippe es ein" : "Tippe das fehlende Wort", tipp), satz,
+        umLinie(teile.map((t, i) => i === idx ? "___" : t).join(" ")), h("p", { class: "de" }, x.d), ein.feld, p.fastEl, ein.tastatur, ein.hinweis));
+    }
+
+    // Ganzen Satz ins Griechische übersetzen
+    function uebersetzen(s) {
+      const x = s.satz, woerter = x.g.split(" ");
+      let p; const ein = tippEingabe("auf Griechisch …", () => !p.pruefen.disabled && p.pruefen.click());
+      let tippGenutzt = false;
+      // Tipp: richtigen Anfang behalten, das nächste Wort dazuschreiben
+      const tipp = h("button", { class: "tipp", onclick: () => {
+        tippGenutzt = true; const da = norm(ein.feld.value).split(" ").filter(Boolean); let n = 0;
+        while (n < da.length && n < woerter.length && da[n] === norm(woerter[n])) n++;
+        ein.feld.value = woerter.slice(0, Math.min(n + 1, woerter.length)).join(" ") + (n + 1 < woerter.length ? " " : "");
+        ein.feld.dispatchEvent(new Event("input")); ein.feld.focus();
+        if (n + 1 >= woerter.length) tipp.textContent = "ganz verraten"; else tipp.textContent = "Tipp: nächstes Wort"; } }, "Tipp: erstes Wort");
+      p = tippPruefen(ein, x.g, { satz: true, fertig: (ok, v, { zweiter }) => { tipp.remove();
+        if (ok) sprich(x.g);
+        const anders = ok && norm(v) !== norm(x.g), akz = ok && !anders ? akzentWarum(v, x.g) : null;
+        rueckmeldung(ok, { fast: !!akz, titel: ok && zweiter ? "Jetzt stimmt's!" : null,
+          loesung: ok && !anders ? null : h("span", { class: "g", lang: "el" }, x.g),
+          warum: ok ? (anders ? "Deine Version geht auch – oben steht die aus dem Kurs." : tippGenutzt ? "Mit Tipp geschafft." : akz) : x.warum }, s); } });
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung("Übersetze ins Griechische", tipp), h("p", { class: "frage de-frage" }, x.d),
+        ein.feld, p.fastEl, ein.tastatur, ein.hinweis));
     }
 
     function zuordnen(s) {

@@ -443,3 +443,8 @@ body:not(.fokus) .fuss { display:none; }
 .test-luecke { min-width:3.2em; }
 .teil2 { max-width:360px; margin:24px auto 0; } .teil2 p { margin:0 0 10px; }
 .gespraech { overflow-x:clip; }   /* Einflug von rechts soll kein waagrechtes Scrollen auslösen */
+/* Tipp-Übungen: Hinweis „Fast – nur die Endung“ */
+.fast-hinweis { margin-top:12px; padding:10px 14px; border-radius:12px; font-weight:700; font-size:15px; color:var(--text); background:color-mix(in srgb, var(--akzent) 18%, transparent); }
+.fast-hinweis.pop { animation:fuellen .3s ease; }
+/* Einflieg-Animation (.rein, 28 px von rechts) darf auf dem Handy kein waagrechtes Scrollen auslösen */
+.flaeche { overflow-x:clip; overflow-clip-margin:8px; }

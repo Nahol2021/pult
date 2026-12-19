@@ -166,8 +166,9 @@
   function lektionsFenster() {
     const l = naechste();
     const muster = h("div", { class: "muster", "aria-hidden": "true" }, Array.from({ length: 25 }, () => h("i")));
-    if (!l) return h("section", { class: "held" }, muster, h("div", { class: "ueber" }, "Einheit 1 geschafft"),
-      h("h2", {}, "Einheit 2 ist in Arbeit"), h("div", { class: "gr-zeile" }, "Bis dahin: deine Wörter im Trainer wiederholen."),
+    const zuletzt = K.einheiten.filter(e => e.lektionen.length).length;   // letzte Einheit mit Inhalt
+    if (!l) return h("section", { class: "held" }, muster, h("div", { class: "ueber" }, "Einheit " + zuletzt + " geschafft"),
+      h("h2", {}, "Einheit " + (zuletzt + 1) + " ist in Arbeit"), h("div", { class: "gr-zeile" }, "Bis dahin: deine Wörter im Trainer wiederholen."),
       h("a", { class: "los", href: "#trainer" }, "Zum Trainer", h("span", {}, ikon(I.pfeil, 18))));
     const e = l.einheit, ersteMal = !Object.keys(S.lektionen).length && !Object.keys(S.teile).length;
     return h("section", { class: "held" }, muster,
@@ -201,7 +202,7 @@
           : "Nach deiner ersten Lektion siehst du hier, wie viel Alltags-Griechisch du schon kannst.")),
       h("div", { class: "leiste", title: n + " von " + ALLE_LEKTIONEN + " Lektionen" }, h("i", { style: `width:${n / ALLE_LEKTIONEN * 100}%` }), h("span", { class: "marke" })),
       h("div", { class: "stufen" }, h("span", { class: "da" }, "A1"), h("span", {}, "A2"), h("span", {}, "B1")),
-      h("div", { class: "naechstes" }, h("span", {}, "Als Nächstes: ", h("b", {}, l ? l.einheit.kann : "Einheit 2")), h("span", {}, l ? "Einheit " + l.enr : "")));
+      h("div", { class: "naechstes" }, h("span", {}, "Als Nächstes: ", h("b", {}, l ? l.einheit.kann : "Einheit " + (K.einheiten.filter(e => e.lektionen.length).length + 1))), h("span", {}, l ? "Einheit " + l.enr : "")));
   }
 
   function postkartenZeile() {
@@ -484,7 +485,7 @@
   function bedeutung(wort) {
     const n = norm(wort); if (!n) return null;
     if (K.glossar && K.glossar[n]) return K.glossar[n];
-    const w = Object.values(WORT).find(x => norm(x.g) === n || norm(x.g.replace(/^(ο|η|το) /, "")) === n);
+    const w = Object.values(WORT).find(x => norm(x.g) === n || norm(x.g.replace(/^(ο|η|το|οι|τα) /, "")) === n);
     return w ? w.d : null;
   }
   function griechisch(text, { klasse = "" } = {}) {

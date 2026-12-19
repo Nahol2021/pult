@@ -24,6 +24,7 @@
     trainer: '<rect x="4" y="5" width="13" height="15" rx="2"/><path d="M8 3h10a2 2 0 0 1 2 2v12"/>',
     grammatik: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
     ich: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    schule: '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5v4.5c3 2 7 2 10 0v-4.5"/>',
     pfeil: '<path d="M9 6l6 6-6 6"/>', zurueck: '<path d="M15 6l-6 6 6 6"/>',
     zu: '<path d="M6 6l12 12M18 6L6 18"/>', haken: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     schloss: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -69,7 +70,7 @@
   // =========================================================
   const SCHLUESSEL = "pult.v1";
   const ABSTAND = [0, 1, 2, 4, 7, 14];                // Tage bis zur nächsten Wiederholung je Stufe
-  const leer = () => ({ tage: {}, lektionen: {}, woerter: {}, postkarten: {}, teile: {} });   // teile[id] = 1: Teil 1 geschafft
+  const leer = () => ({ tage: {}, lektionen: {}, woerter: {}, postkarten: {}, teile: {}, schule: {} });   // schule["la:silva silvae"] = { b, f }   // teile[id] = 1: Teil 1 geschafft
   let S;
   try { S = Object.assign(leer(), JSON.parse(localStorage.getItem(SCHLUESSEL) || "{}")); } catch { S = leer(); }
   const speichern = () => { try { localStorage.setItem(SCHLUESSEL, JSON.stringify(S)); } catch {} };
@@ -118,7 +119,7 @@
   const navi = h("aside", { class: "navi" },
     h("div", { class: "marke" }, h("b", {}, "P"), h("span", {}, "Pult")),
     h("div", { class: "kurswahl" }, h("i", { lang: "el" }, "Ελ"), h("div", {}, "Griechisch", h("small", {}, "Neugriechisch · A1"))),
-    h("nav", {}, [["lernen", "Lernen"], ["trainer", "Trainer"], ["grammatik", "Grammatik"], ["ich", "Ich"]].map(([k, t]) =>
+    h("nav", {}, [["lernen", "Lernen"], ["schule", "Schule"], ["trainer", "Trainer"], ["grammatik", "Grammatik"], ["ich", "Ich"]].map(([k, t]) =>
       h("a", { href: "#" + k, "data-reiter": k }, ikon(I[k]), t))),
     h("div", { class: "fuss" }, "Dein Lernstand bleibt auf diesem Gerät."));
   const seite = h("main", { class: "seite" });
@@ -417,6 +418,92 @@
   // =========================================================
   // 7. Lektion und Wiederholung
   // =========================================================
+  // =========================================================
+  // Schule: liest die Arbeitsvorbereitung (arbeiten.js, je Arbeit inhalt.js + vokabeln.js) und ändert dort nichts
+  // =========================================================
+  const AV_BASIS = location.protocol === "file:" ? "../../vorbereitung/" : "/exams/";
+  const skripte = {};
+  const ladeSkript = src => skripte[src] = skripte[src] || new Promise(ok => { const e = document.createElement("script"); e.src = src + "?v=" + tag(); e.onload = () => ok(true); e.onerror = () => ok(false); document.head.append(e); });
+  async function schuleLaden(id) {
+    window.AV = window.AV || { arbeiten: [], inhalte: {}, vokabeln: {} };
+    if (!await ladeSkript(AV_BASIS + "arbeiten.js")) return false;
+    const a = id && AV.arbeiten.find(x => x.id === id);
+    if (a) await Promise.all([ladeSkript(`${AV_BASIS}arbeiten/${a.id}/inhalt.js`), a.vokabeln === false ? null : ladeSkript(`${AV_BASIS}arbeiten/${a.id}/vokabeln.js`)]);
+    return true;
+  }
+  const md = t => String(t || "").replace(/&(?![a-z#0-9]+;)/gi, "&amp;").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+  const ohneMd = t => String(t).replace(/\*\*?/g, "");
+  const tageBis = d => Math.round((new Date(d + "T12:00") - new Date(tag() + "T12:00")) / 864e5);
+  const datumKurz = d => new Date(d + "T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+  const bisText = d => { const n = tageBis(d); return n < 0 ? "vorbei" : n === 0 ? "heute" : n === 1 ? "morgen" : n === 2 ? "übermorgen" : "in " + n + " Tagen"; };
+  const vokabelnVon = id => { const v = AV.vokabeln[id]; return v ? v.lektionen.flatMap(l => l.vokabeln).filter(x => x.fw && x.de && x.de.length) : []; };
+  const vokSchluessel = (sp, v) => sp + ":" + v.fw;
+  // Latein: nur die Grundform (silva silvae → silva, vivere,vivo,vixi → vivere); sonst ohne Klammern
+  const vokZiel = (v, sp) => sp === "la" ? v.fw.split(/[ ,]/)[0] : v.fw.replace(/\s*\(.*?\)/g, "").trim();
+  function schulMerken(sp, v, ok) {
+    const k = vokSchluessel(sp, v), x = S.schule[k] || { b: 0 };
+    x.b = ok ? Math.min(5, x.b + 1) : 1; x.f = plusTage(ok ? [1, 1, 2, 4, 7, 14][x.b] : 1); S.schule[k] = x; speichern();
+    // Ein Gedächtnis: falsche Wörter landen auch in der Lückenliste der Arbeitsvorbereitung (3× richtig → raus, wie dort)
+    try { const lk = "av:luecken:" + sp, l = JSON.parse(localStorage.getItem(lk) || "{}");
+      if (!ok) { if (!l[v.fw]) l[v.fw] = { de: v.de.join("; "), richtig: 0, seit: tag(), herkunft: "Pult" }; else l[v.fw].richtig = 0; }
+      else if (l[v.fw]) { l[v.fw].richtig = (l[v.fw].richtig || 0) + 1; if (l[v.fw].richtig >= 3) delete l[v.fw]; }
+      localStorage.setItem(lk, JSON.stringify(l)); } catch (e) {}
+  }
+  const vokStand = (sp, v) => S.schule[vokSchluessel(sp, v)];
+  const auswahlVon = ab => (ab.bloecke || []).filter(b => b.typ === "uebung" && b.art === "auswahl" && Array.isArray(b.items)).flatMap(b => b.items.map(it => {
+    const o = it.o || b.kategorien; return o && typeof it.a === "number" && o[it.a] != null ? { f: Object.assign({}, it, { o, fest: it.fest || !it.o }), auftrag: b.auftrag } : null; }).filter(Boolean));
+  const original = (id, ab) => AV_BASIS + "index.html#a/" + id + (ab ? "/" + ab : "");
+
+  function seiteSchule() {
+    const heute = tag(), alle = AV.arbeiten.slice().sort((a, b) => a.datum < b.datum ? -1 : 1);
+    const kommend = alle.filter(a => a.datum >= heute), vorbei = alle.filter(a => a.datum < heute).reverse(), n = kommend[0];
+    const zeile = a => h("a", { class: "arbeit-zeile", href: "#schule/" + a.id }, h("i", { class: "punkt", "data-fach": a.sprache }),
+      h("div", {}, h("b", {}, a.fach + " · " + a.titel), h("small", {}, datumKurz(a.datum) + (a.datum >= heute ? " · " + bisText(a.datum) : ""))), ikon(I.pfeil, 18));
+    zeigen("schule", h("div", { class: "schule" },
+      h("h2", { class: "titel" }, "Schule"), h("p", { class: "unter" }, "Deine Arbeiten mit Vokabeln und Übungen."),
+      n ? h("a", { class: "schul-held", href: "#schule/" + n.id, "data-fach": n.sprache },
+        h("div", { class: "ueber" }, "Nächste Arbeit · " + n.fach), h("h2", {}, n.titel), h("div", { class: "bis" }, h("b", {}, bisText(n.datum)), " · " + datumKurz(n.datum)))
+        : h("div", { class: "karte" }, "Gerade ist keine Arbeit eingetragen."),
+      kommend.length > 1 ? [h("div", { class: "abschnitt" }, "Danach", h("span", {}, kommend.length - 1)), h("div", { class: "arbeit-liste" }, kommend.slice(1).map(zeile))] : null,
+      vorbei.length ? h("details", { class: "vorbei" }, h("summary", { class: "abschnitt" }, "Vorbei", h("span", {}, vorbei.length)), h("div", { class: "arbeit-liste" }, vorbei.map(zeile))) : null));
+  }
+
+  function seiteArbeit(id) {
+    const a = AV.arbeiten.find(x => x.id === id);
+    if (!a) return seiteSchule();
+    const inh = AV.inhalte[id], vok = vokabelnVon(id), t = tag();
+    const sitzt = vok.filter(v => (vokStand(a.sprache, v) || {}).b >= 4).length, faellig = vok.filter(v => { const x = vokStand(a.sprache, v); return !x || x.f <= t; }).length;
+    zeigen("schule", h("div", { class: "schule arbeit", "data-fach": a.sprache },
+      h("a", { class: "zurueck-link", href: "#schule" }, ikon(I.zurueck, 16), "Schule"),
+      h("div", { class: "arbeit-kopf" }, h("i", { class: "punkt" }), a.fach, h("span", {}, " · " + datumKurz(a.datum) + (a.datum >= t ? " · " + bisText(a.datum) : ""))),
+      h("h2", { class: "titel" }, a.titel),
+      !inh ? h("div", { class: "karte" }, h("p", { class: "klein", style: "margin:0 0 12px" }, "Die Inhalte konnten nicht geladen werden."), h("a", { class: "knopf leise", href: original(id) }, "In der Arbeitsvorbereitung öffnen")) : [
+        inh.tipp ? h("div", { class: "karte tipp-karte", html: md(inh.tipp) }) : null,
+        vok.length ? h("div", { class: "karte vok-karte" },
+          h("div", { class: "vok-zahlen" }, h("div", {}, h("b", {}, vok.length), h("span", {}, "Vokabeln")), h("div", {}, h("b", {}, sitzt), h("span", {}, "sitzen")), h("div", {}, h("b", {}, faellig), h("span", {}, "heute dran"))),
+          h("a", { class: "knopf", href: "#schulvok/" + id }, faellig ? "Vokabeln üben" : "Trotzdem üben")) : null,
+        inh.lernplan && inh.lernplan.length ? [h("div", { class: "abschnitt" }, "Was drankommt"), h("ul", { class: "lernplan" }, inh.lernplan.map(x => h("li", { html: md(x) })))] : null,
+        h("div", { class: "abschnitt" }, "Abschnitte", h("span", {}, (inh.abschnitte || []).length)),
+        h("div", { class: "abschnitt-liste" }, (inh.abschnitte || []).map(ab => { const n = auswahlVon(ab).length;
+          return h("div", { class: "ab-zeile" }, h("i", { class: "ab-symbol" }, ab.symbol || "·"),
+            h("div", { class: "ab-text" }, h("b", {}, ab.titel), ab.kurz ? h("small", {}, ab.kurz) : null),
+            n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Üben · " + n) : null,
+            h("a", { class: "ab-knopf leise", href: original(id, ab.id) }, "Öffnen")); })),
+        h("p", { class: "klein hinweis-original" }, "„Üben“ läuft hier in Pult. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
+  }
+
+  function schritteSchulrunde(id, abId) {
+    const inh = AV.inhalte[id], ab = inh && (inh.abschnitte || []).find(x => x.id === abId);
+    return ab ? mischen(auswahlVon(ab)).slice(0, 12).map(x => Object.assign({ typ: "schulfrage" }, x)) : [];
+  }
+  function schritteSchulvok(id) {
+    const a = AV.arbeiten.find(x => x.id === id), vok = vokabelnVon(id), t = tag();
+    const rang = v => { const x = vokStand(a.sprache, v); return !x ? 1 : x.f <= t ? 0 : 2 + x.b; };
+    const wahl = mischen(vok).sort((x, y) => rang(x) - rang(y)).slice(0, 12);
+    return mischen(wahl).map(v => { const x = vokStand(a.sprache, v);
+      return { typ: "schulvok", v, sp: a.sprache, andere: vok, richtung: x && x.b >= 2 ? "fw" : "de" }; });
+  }
+
   const satzVon = x => Array.isArray(x) ? { g: x[0], d: x[1], luecke: x[2] } : x;
   function schritteFuer(l) {
     const s = [], pool = woerterVon(l), saetze = l.saetze.map(satzVon);
@@ -555,7 +642,7 @@
   }
   const sprichKnopf = (text, klein) => h("button", { class: "sprich" + (tonVon(text) ? " da" : "") + (klein ? " klein" : ""), "aria-label": "Vorlesen", onclick: e => { e.stopPropagation(); sprich(text, { immer: true }); }, html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>' });
 
-  function ablauf(titel, schritte, { lektionId = null, test = false, teil = 1, teile = 1 } = {}) {
+  function ablauf(titel, schritte, { lektionId = null, test = false, teil = 1, teile = 1, schule = null } = {}) {
     const liste = schritte.slice(), fehlerWoerter = new Set(), wiederholt = new Set();
     const testErg = {}; let roteSerie = 0;        // Einstufung: Antworten je Thema, Themen ganz ohne Treffer in Folge
     let pos = 0, aufAnhieb = 0, gesamt = 0, serie = 0, besteSerie = 0, aktion = null;
@@ -574,8 +661,9 @@
       html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>' });
     const flaeche = h("div", { class: "flaeche" }), fuss = h("div", { class: "fuss" }), fussInnen = h("div", { class: "fuss-innen" });
     fuss.append(fussInnen);
-    const ziel = lektionId || test ? "#lernen" : "#trainer";
-    const abbrechen = () => { if (pos === 0 || confirm(test ? "Einstufung abbrechen? Deine Antworten gehen verloren." : "Lektion abbrechen? Dein Fortschritt in dieser Lektion geht verloren.")) location.hash = ziel; };
+    const ziel = schule ? schule.zurueck : lektionId || test ? "#lernen" : "#trainer";
+    if (schule) { spickKnopf.hidden = umKnopf.hidden = tonKnopf.hidden = true; document.body.dataset.fach = schule.sprache; }
+    const abbrechen = () => { if (pos === 0 || confirm(test ? "Einstufung abbrechen? Deine Antworten gehen verloren." : schule ? "Runde abbrechen?" : "Lektion abbrechen? Dein Fortschritt in dieser Lektion geht verloren.")) location.hash = ziel; };
     zeigen(null, h("div", { class: "lektion-oben" }, h("button", { class: "zu-knopf", "aria-label": "Schließen", onclick: abbrechen }, ikon(I.zu, 20)),
       h("div", { class: "balken" }, balken), serieEl, spickKnopf, tonKnopf, umKnopf, zaehler), flaeche, fuss);
 
@@ -645,7 +733,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulvok, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -663,7 +751,7 @@
     }
 
     // Antwort-Knöpfe: erst auswählen, dann prüfen
-    function knoepfe(optionen, richtig, beiPruefen, lang) {
+    function knoepfe(optionen, richtig, beiPruefen, lang, fest = false) {
       const box = h("div", { class: "antworten" + (optionen.some(o => o.length > 16) ? " eine-spalte" : "") });
       let wahl = null;
       const pruefen = fussKnopf("Prüfen", () => {
@@ -672,7 +760,7 @@
         if (!ok) wahl.classList.add("nein");
         beiPruefen(ok, wahl.dataset.wert);
       }, false);
-      mischen(optionen).forEach((o, i) => box.append(h("button", { class: "antwort", lang, "data-wert": o, onclick: e => {
+      (fest ? optionen : mischen(optionen)).forEach((o, i) => box.append(h("button", { class: "antwort", lang, "data-wert": o, onclick: e => {
         box.querySelectorAll(".antwort").forEach(b => b.classList.toggle("gewaehlt", b === e.currentTarget));
         wahl = e.currentTarget; pruefen.disabled = false;
       } }, h("span", { class: "taste" }, i + 1), o)));
@@ -894,6 +982,35 @@
         ein.feld, p.fastEl, ein.tastatur, ein.hinweis));
     }
 
+    // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---
+    function schulfrage(s) {
+      const f = s.f, richtig = f.o[f.a];
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(s.auftrag ? ohneMd(s.auftrag) : "Wähle die richtige Antwort"),
+        h("p", { class: "frage de-frage schul-frage", html: md(f.q) }),
+        knoepfe(f.o.map(ohneMd), ohneMd(richtig), ok => rueckmeldung(ok, { loesung: ok ? null : ohneMd(richtig), warum: f.why ? h("span", { html: md(f.why) }) : null }, s), "de", !!f.fest)));
+    }
+    // --- Schule: Vokabeln (Navigium) – erst auswählen, ab Stufe 2 selbst schreiben ---
+    function schulvok(s) {
+      const v = s.v, sp = s.sp, de = v.de.join("; ");
+      const merken = ok => { schulMerken(sp, v, ok); };
+      if (s.richtung === "de") {
+        const andere = mischen(s.andere.filter(x => x.de[0] !== v.de[0])).slice(0, 3).map(x => x.de[0]);
+        flaeche.append(h("div", { class: "aufgabe" }, anweisung("Was bedeutet das?"), h("p", { class: "frage", lang: sp }, v.fw),
+          knoepfe([v.de[0], ...andere], v.de[0], ok => { merken(ok); rueckmeldung(ok, { loesung: h("span", {}, h("b", {}, v.fw), " · " + de) }, s); }, "de")));
+        return;
+      }
+      const ziel = vokZiel(v, sp);
+      const feld = h("input", { class: "eingabe", lang: sp, autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", placeholder: "Wort …", "aria-label": "Antwort" });
+      let p;
+      const ein = { feld, wert: () => feld.value.trim(), fertig: () => { feld.disabled = true; } };
+      feld.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!p.pruefen.disabled && !feld.disabled) p.pruefen.click(); } });
+      let hilfe = 0;
+      const tipp = h("button", { class: "tipp", onclick: () => { hilfe = Math.min(ziel.length, hilfe + 1); feld.placeholder = ziel.slice(0, hilfe) + "…"; tipp.textContent = hilfe >= ziel.length ? "ganz verraten" : "Tipp: noch ein Buchstabe"; } }, "Tipp: erster Buchstabe");
+      p = tippPruefen(ein, ziel, { fertig: (ok, wert, { zweiter }) => { tipp.remove(); merken(ok);
+        rueckmeldung(ok, { titel: ok && zweiter ? "Jetzt stimmt's!" : null, loesung: h("span", {}, h("b", {}, v.fw), " · " + de) }, s); } });
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(sp === "la" ? "Schreib das Wort (Grundform)" : "Schreib das Wort", tipp), h("p", { class: "frage de-frage" }, de), feld, p.fastEl));
+    }
+
     function zuordnen(s) {
       const paare = s.paare, links = h("div", { class: "spalte", lang: "el" }), rechts = h("div", { class: "spalte" });
       let gewaehlt = null, offen = paare.length, fehler = false;
@@ -1000,7 +1117,7 @@
       const schwach = [...fehlerWoerter].filter(g => WORT[g]);
       flaeche.replaceChildren(h("div", { class: "ende" },
         h("div", { class: "haken", html: '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path class="zug" d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }),
-        h("h2", {}, !lektionId ? "Wiederholung geschafft!" : letzterTeil ? "Lektion geschafft!" : "Teil 1 geschafft!"), h("p", { class: "klein", style: "font-size:16px;margin:0" }, titel + " · " + lob),
+        h("h2", {}, schule ? "Runde geschafft!" : !lektionId ? "Wiederholung geschafft!" : letzterTeil ? "Lektion geschafft!" : "Teil 1 geschafft!"), h("p", { class: "klein", style: "font-size:16px;margin:0" }, titel + " · " + lob),
         h("div", { class: "zahlen" }, zahl(minuten, minuten === 1 ? "Minute" : "Minuten"), zahl(quote, "auf Anhieb", " %"), zahl(besteSerie, "beste Serie")),
         schwach.length ? h("div", { class: "karte schwach" }, h("div", { class: "klein", style: "margin-bottom:8px" }, "Diese Wörter kommen morgen noch einmal:"),
           h("div", { class: "chips" }, schwach.map(g => h("span", { class: "chip", lang: "el" }, g)))) : null,
@@ -1031,7 +1148,22 @@
   // 8. Wegweiser
   // =========================================================
   function route() {
-    const [teil, id] = location.hash.replace(/^#/, "").split("/");
+    const [teil, id, id2] = location.hash.replace(/^#/, "").split("/");
+    delete document.body.dataset.fach;
+    if (["schule", "schulrunde", "schulvok"].includes(teil)) {
+      zeigen("schule", h("p", { class: "klein", style: "padding:24px 0" }, "Lade …"));
+      schuleLaden(id).then(ok => {
+        if (location.hash.split("/")[0].slice(1) !== teil) return;
+        if (!ok) return zeigen("schule", h("div", { class: "schule" }, h("h2", { class: "titel" }, "Schule"), h("div", { class: "karte" }, "Die Arbeiten konnten nicht geladen werden. Bist du online?")));
+        const a = id && AV.arbeiten.find(x => x.id === id);
+        if (teil === "schulrunde" && a) { const s = schritteSchulrunde(id, id2), ab = AV.inhalte[id] && AV.inhalte[id].abschnitte.find(x => x.id === id2);
+          return s.length ? ablauf(a.fach + " · " + (ab ? ab.titel : ""), s, { schule: { sprache: a.sprache, zurueck: "#schule/" + id } }) : seiteArbeit(id); }
+        if (teil === "schulvok" && a) { const s = schritteSchulvok(id);
+          return s.length ? ablauf(a.fach + " · Vokabeln", s, { schule: { sprache: a.sprache, zurueck: "#schule/" + id } }) : seiteArbeit(id); }
+        return a ? seiteArbeit(id) : seiteSchule();
+      });
+      return;
+    }
     if (teil === "lektion" && lektion(id)) { const l = lektion(id), stuecke = teilen(schritteFuer(l)), nr = stuecke.length > 1 && S.teile[id] ? 2 : 1;
       return ablauf(l.titel + (stuecke.length > 1 ? " · Teil " + nr : ""), stuecke[nr - 1], { lektionId: id, teil: nr, teile: stuecke.length }); }
     if (teil === "einstufung") return id === "ergebnis" ? seiteEinstufung() : ablauf("Einstufung", schritteEinstufung(), { test: true });

@@ -448,3 +448,46 @@ body:not(.fokus) .fuss { display:none; }
 .fast-hinweis.pop { animation:fuellen .3s ease; }
 /* Einflieg-Animation (.rein, 28 px von rechts) darf auf dem Handy kein waagrechtes Scrollen auslösen */
 .flaeche { overflow-x:clip; overflow-clip-margin:8px; }
+
+/* ===== Schule (seit 19.12.): Fachfarben aus dem Stundenplan, dunkle lesbare Töne ===== */
+[data-fach="ma"] { --fach:#df6a6a; } [data-fach="de"] { --fach:#648be7; } [data-fach="en"] { --fach:#e0b000; } [data-fach="la"] { --fach:#a37ad6; }
+[data-fach="es"] { --fach:#4aa8e8; } [data-fach="gr"] { --fach:#a9b84a; } [data-fach="ge"] { --fach:#c08a66; } [data-fach="ek"] { --fach:#5cc463; }
+[data-fach="re"] { --fach:#b5b5b5; } [data-fach="ch"] { --fach:#2cc2b6; } [data-fach="mu"] { --fach:#f29a46; } [data-fach="ku"] { --fach:#ec6aa8; }
+[data-fach="sp"] { --fach:#4caf6a; } [data-fach="rk"] { --fach:#9e9e9e; }
+/* In einer Schul-Runde färbt das Fach Fortschritt und Knöpfe */
+body[data-fach] { --akzent:var(--fach); --akzent-text:#111; --akzent-weich:color-mix(in srgb, var(--fach) 16%, transparent); }
+@media (max-width:799px) { .navi nav { grid-template-columns:repeat(5,1fr); } }
+.punkt { width:10px; height:10px; border-radius:50%; background:var(--fach, var(--grau)); flex:none; display:inline-block; }
+.schul-held { display:block; margin-top:8px; background:var(--fach); color:#111; border-radius:28px; padding:24px; }
+.schul-held .ueber { font-size:13px; font-weight:700; opacity:.65; }
+.schul-held h2 { font-size:28px; line-height:1.15; letter-spacing:-.02em; margin:6px 0 16px; }
+.schul-held .bis { font-size:15px; } .schul-held .bis b { font-size:22px; }
+@media (min-width:1000px) { .schul-held { padding:32px; } .schul-held h2 { font-size:34px; } }
+.arbeit-liste, .abschnitt-liste { display:grid; gap:2px; background:var(--karte); border-radius:var(--r); padding:8px; }
+.arbeit-zeile { display:flex; align-items:center; gap:14px; padding:12px; border-radius:16px; }
+.arbeit-zeile:hover { background:var(--karte2); }
+.arbeit-zeile > div { flex:1; min-width:0; } .arbeit-zeile b { display:block; font-size:15px; } .arbeit-zeile small { color:var(--grau); font-size:13px; }
+.arbeit-zeile svg { color:var(--grau2); flex:none; }
+.vorbei summary { cursor:pointer; list-style:none; } .vorbei summary::-webkit-details-marker { display:none; }
+.vorbei summary span { margin-left:auto; } .vorbei summary::after { content:"▾"; padding-left:10px; } .vorbei[open] summary::after { content:"▴"; }
+.vorbei .arbeit-zeile { opacity:.7; }
+.zurueck-link { display:inline-flex; align-items:center; gap:4px; font-size:13px; font-weight:700; color:var(--grau); margin-bottom:16px; }
+.arbeit-kopf { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:var(--fach); }
+.arbeit-kopf span { color:var(--grau); font-weight:600; }
+.arbeit .titel { margin-top:6px; }
+.tipp-karte { font-size:15px; line-height:1.55; margin-bottom:16px; }
+.tipp-karte b { color:var(--fach); }
+.vok-karte { display:grid; gap:16px; }
+.vok-zahlen { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+.vok-zahlen b { display:block; font-size:28px; letter-spacing:-.03em; } .vok-zahlen span { font-size:12px; color:var(--grau); font-weight:600; }
+.arbeit .knopf { background:var(--fach); color:#111; }
+.lernplan { margin:0; padding:16px 16px 16px 36px; background:var(--karte); border-radius:var(--r); display:grid; gap:8px; font-size:15px; }
+.lernplan b { color:var(--fach); }
+.ab-zeile { display:flex; align-items:center; gap:12px; padding:10px; border-radius:16px; }
+.ab-symbol { width:32px; height:32px; border-radius:50%; background:var(--karte2); display:grid; place-items:center; font-style:normal; font-weight:800; font-size:13px; color:var(--fach); flex:none; }
+.ab-text { flex:1; min-width:0; } .ab-text b { display:block; font-size:15px; } .ab-text small { color:var(--grau); font-size:13px; }
+.ab-knopf { flex:none; font-size:13px; font-weight:800; padding:8px 12px; border-radius:12px; background:var(--fach); color:#111; white-space:nowrap; }
+.ab-knopf.leise { background:var(--karte2); color:var(--text); }
+.hinweis-original { margin:16px 4px 0; }
+.schul-frage { font-size:22px; line-height:1.35; } .schul-frage b { color:var(--akzent); }
+@media (max-width:420px) { .ab-zeile { flex-wrap:wrap; } .ab-text { flex-basis:calc(100% - 44px); } .ab-knopf { margin-left:44px; } .ab-knopf + .ab-knopf { margin-left:0; } }

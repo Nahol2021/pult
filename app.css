@@ -441,3 +441,5 @@ body:not(.fokus) .fuss { display:none; }
 .ein-zeile.neu .r { color:var(--nein); } .ein-zeile.gut .r { color:var(--akzent); }
 .ein-text { width:100%; margin-top:8px; background:var(--karte2); color:var(--text); border:0; border-radius:12px; padding:12px; font:13px/1.4 inherit; }
 .test-luecke { min-width:3.2em; }
+.teil2 { max-width:360px; margin:24px auto 0; } .teil2 p { margin:0 0 10px; }
+.gespraech { overflow-x:clip; }   /* Einflug von rechts soll kein waagrechtes Scrollen auslösen */

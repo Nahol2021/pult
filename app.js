@@ -47,7 +47,7 @@
   // =========================================================
   const SCHLUESSEL = "pult.v1";
   const ABSTAND = [0, 1, 2, 4, 7, 14];                // Tage bis zur nächsten Wiederholung je Stufe
-  const leer = () => ({ tage: {}, lektionen: {}, woerter: {}, postkarten: {} });
+  const leer = () => ({ tage: {}, lektionen: {}, woerter: {}, postkarten: {}, teile: {} });   // teile[id] = 1: Teil 1 geschafft
   let S;
   try { S = Object.assign(leer(), JSON.parse(localStorage.getItem(SCHLUESSEL) || "{}")); } catch { S = leer(); }
   const speichern = () => { try { localStorage.setItem(SCHLUESSEL, JSON.stringify(S)); } catch {} };
@@ -169,12 +169,12 @@
     if (!l) return h("section", { class: "held" }, muster, h("div", { class: "ueber" }, "Einheit 1 geschafft"),
       h("h2", {}, "Einheit 2 ist in Arbeit"), h("div", { class: "gr-zeile" }, "Bis dahin: deine Wörter im Trainer wiederholen."),
       h("a", { class: "los", href: "#trainer" }, "Zum Trainer", h("span", {}, ikon(I.pfeil, 18))));
-    const e = l.einheit, ersteMal = !Object.keys(S.lektionen).length;
+    const e = l.einheit, ersteMal = !Object.keys(S.lektionen).length && !Object.keys(S.teile).length;
     return h("section", { class: "held" }, muster,
-      h("div", { class: "ueber" }, ersteMal ? "Willkommen · dein erster Schritt" : `Einheit ${l.enr} · Lektion ${l.nr} von ${e.lektionen.length}`),
+      h("div", { class: "ueber" }, ersteMal ? "Willkommen · dein erster Schritt" : `Einheit ${l.enr} · Lektion ${l.nr} von ${e.lektionen.length}` + (S.teile[l.id] ? " · Teil 2" : "")),
       h("h2", {}, l.titel), h("div", { class: "gr-zeile", lang: "el" }, l.kurz),
       h("div", { class: "lektionen", "aria-hidden": "true" }, e.lektionen.map(x => h("i", { class: fertig(x.id) ? "an" : null }))),
-      h("a", { class: "los", href: "#lektion/" + l.id }, ersteMal ? "Los geht's" : "Weiter lernen", h("span", {}, "ca. 5 Min")));
+      h("a", { class: "los", href: "#lektion/" + l.id }, ersteMal ? "Los geht's" : "Weiter lernen", h("span", {}, "ca. 3 Min")));
   }
 
   // Einstufung: vorher Einladung, danach Kurzfassung des Ergebnisses
@@ -229,7 +229,7 @@
           h("div", { class: "r" }, stand === 1 ? "fertig" : e.lektionen.length ? n + " / " + e.lektionen.length : "in Arbeit")));
         if (e.lektionen.length && (aktiv || (!jetzt && einheitFertig(e) && nr === 1)))
           block.append(h("ul", { class: "lektionsliste" }, e.lektionen.map(l => h("li", { class: fertig(l.id) ? "fertig" : l === jetzt ? "jetzt" : null },
-            h("a", { href: "#lektion/" + l.id }, h("i", { html: fertig(l.id) ? hakenKlein(10) : "" }), l.titel, fertig(l.id) ? h("span", { class: "lmin" }, "wiederholen") : null)))));
+            h("a", { href: "#lektion/" + l.id }, h("i", { html: fertig(l.id) ? hakenKlein(10) : "" }), l.titel, fertig(l.id) ? h("span", { class: "lmin" }, "wiederholen") : S.teile[l.id] ? h("span", { class: "lmin" }, "Teil 2 offen") : null)))));
       });
       const kopf = h("div", { class: "stufe-titel" }, h("span", {}, h("b", {}, s.id), " · " + s.name),
         h("span", {}, si === 0 ? einheiten.filter(einheitFertig).length + " von " + einheiten.length + " fertig" : "Einheit " + (K.einheiten.indexOf(einheiten[0]) + 1) + "–" + (K.einheiten.indexOf(einheiten.at(-1)) + 1)));
@@ -402,7 +402,8 @@
         const gruppe = l.woerter.slice(i, i + 3);
         gruppe.forEach(w => s.push({ typ: "neu", w }));
         if (gruppe.length >= 2) s.push({ typ: "zuordnen", paare: gruppe.length === 3 ? gruppe : l.woerter.slice(Math.max(0, i - 1), i + 2) });
-        gruppe.forEach((w, j) => s.push({ typ: "auswahl", w, richtung: (i + j) % 2 ? "de" : "gr" }));
+        // Nur eine Auswahl-Frage pro Gruppe (das Paare-Finden prüft die Wörter schon; mehr wäre zu leicht)
+        s.push({ typ: "auswahl", w: mischen(gruppe)[0], richtung: (i / 3) % 2 ? "de" : "gr" });
       }
     } else {
       // Übungs-/Wiederholungslektion: keine neuen Wörter; Gespräch nur, wenn eins da ist
@@ -420,6 +421,16 @@
       .sort(() => Math.random() - .5).slice(0, 2).forEach(x => s.push({ typ: "sprechen", satz: x }));
     mischen(pool.filter(w => !w[0].includes(" ") && w[0].length <= 9)).slice(0, 2).forEach(w => s.push({ typ: "tippen", w }));
     return s;
+  }
+
+  // Lange Lektionen in zwei Teile (je etwa 2–3 Minuten). Nie mitten in einer Wortgruppe oder zwischen Gespräch und Fragen teilen.
+  const TEIL_AB = 16;
+  function teilen(s) {
+    if (s.length <= TEIL_AB) return [s];
+    const gruppe = t => ["neu", "zuordnen", "auswahl", "lesen", "frage"].includes(t);
+    let k = Math.ceil(s.length / 2);
+    while (k < s.length - 4 && gruppe(s[k].typ) && gruppe(s[k - 1].typ)) k++;
+    return [s.slice(0, k), s.slice(k)];
   }
 
   // Spracherkennung (Chrome: webkitSpeechRecognition, Safari: ebenso). Pause per „Kann gerade nicht sprechen“ (1 Stunde).
@@ -519,7 +530,7 @@
   }
   const sprichKnopf = (text, klein) => h("button", { class: "sprich" + (tonVon(text) ? " da" : "") + (klein ? " klein" : ""), "aria-label": "Vorlesen", onclick: e => { e.stopPropagation(); sprich(text, { immer: true }); }, html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>' });
 
-  function ablauf(titel, schritte, { lektionId = null, test = false } = {}) {
+  function ablauf(titel, schritte, { lektionId = null, test = false, teil = 1, teile = 1 } = {}) {
     const liste = schritte.slice(), fehlerWoerter = new Set(), wiederholt = new Set();
     const testErg = {}; let roteSerie = 0;        // Einstufung: Antworten je Thema, Themen ganz ohne Treffer in Folge
     let pos = 0, aufAnhieb = 0, gesamt = 0, serie = 0, besteSerie = 0, aktion = null;
@@ -884,10 +895,13 @@
       fuss.className = "fuss"; fussInnen.replaceChildren();
       const minuten = Math.max(1, Math.round((Date.now() - start) / 60000));
       let neuePostkarte = null, einheitNeuFertig = null;
+      const letzterTeil = teil === teile;
       if (lektionId) {
         const l = lektion(lektionId);
-        if (!einheitFertig(l.einheit) && !fertig(lektionId) && l.einheit.lektionen.every(x => x.id === lektionId || fertig(x.id))) einheitNeuFertig = l.einheit;
-        S.lektionen[lektionId] = S.lektionen[lektionId] || tag();
+        if (letzterTeil) {
+          if (!einheitFertig(l.einheit) && !fertig(lektionId) && l.einheit.lektionen.every(x => x.id === lektionId || fertig(x.id))) einheitNeuFertig = l.einheit;
+          S.lektionen[lektionId] = S.lektionen[lektionId] || tag(); delete S.teile[lektionId];
+        } else S.teile[lektionId] = 1;
         woerterVon(l).forEach(([g]) => { const alt = S.woerter[g], schwach = fehlerWoerter.has(g);
           if (!alt) S.woerter[g] = { b: schwach ? 1 : 2, f: plusTage(schwach ? 1 : 2) };
           else if (schwach) Object.assign(alt, { b: 1, f: plusTage(1) }); });
@@ -901,10 +915,12 @@
       const schwach = [...fehlerWoerter].filter(g => WORT[g]);
       flaeche.replaceChildren(h("div", { class: "ende" },
         h("div", { class: "haken", html: '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path class="zug" d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }),
-        h("h2", {}, lektionId ? "Lektion geschafft!" : "Wiederholung geschafft!"), h("p", { class: "klein", style: "font-size:16px;margin:0" }, titel + " · " + lob),
+        h("h2", {}, !lektionId ? "Wiederholung geschafft!" : letzterTeil ? "Lektion geschafft!" : "Teil 1 geschafft!"), h("p", { class: "klein", style: "font-size:16px;margin:0" }, titel + " · " + lob),
         h("div", { class: "zahlen" }, zahl(minuten, minuten === 1 ? "Minute" : "Minuten"), zahl(quote, "auf Anhieb", " %"), zahl(besteSerie, "beste Serie")),
         schwach.length ? h("div", { class: "karte schwach" }, h("div", { class: "klein", style: "margin-bottom:8px" }, "Diese Wörter kommen morgen noch einmal:"),
           h("div", { class: "chips" }, schwach.map(g => h("span", { class: "chip", lang: "el" }, g)))) : null,
+        lektionId && !letzterTeil ? h("div", { class: "teil2" }, h("p", { class: "klein" }, "Teil 2 wartet – jetzt oder später, wann du willst."),
+          h("button", { class: "knopf leise", onclick: () => { document.removeEventListener("keydown", tasten); route(); } }, "Gleich weiter mit Teil 2")) : null,
         einheitNeuFertig ? h("p", { class: "kann" }, "Einheit geschafft! Du kannst jetzt " + einheitNeuFertig.kann + ".") : null,
         neuePostkarte ? [h("div", { class: "abschnitt", style: "justify-content:center;color:var(--akzent)" }, "Post für dich!"), postUmschlag(neuePostkarte)] : null));
       flaeche.firstElementChild.classList.add("rein");
@@ -931,7 +947,8 @@
   // =========================================================
   function route() {
     const [teil, id] = location.hash.replace(/^#/, "").split("/");
-    if (teil === "lektion" && lektion(id)) { const l = lektion(id); return ablauf(l.titel, schritteFuer(l), { lektionId: id }); }
+    if (teil === "lektion" && lektion(id)) { const l = lektion(id), stuecke = teilen(schritteFuer(l)), nr = stuecke.length > 1 && S.teile[id] ? 2 : 1;
+      return ablauf(l.titel + (stuecke.length > 1 ? " · Teil " + nr : ""), stuecke[nr - 1], { lektionId: id, teil: nr, teile: stuecke.length }); }
     if (teil === "einstufung") return id === "ergebnis" ? seiteEinstufung() : ablauf("Einstufung", schritteEinstufung(), { test: true });
     if (teil === "trainer" && (id === "runde" || id === "frei")) { const s = trainerSchritte(id === "frei"); return s.length ? ablauf(id === "frei" ? "Freies Üben" : "Fällige Wörter", s) : seiteTrainer(); }
     if (teil === "trainer") return seiteTrainer();

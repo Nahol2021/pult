@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const K = window.PULT_KURS;
+  const E = window.PULT_EINSTUFUNG || { themen: [] };
 
   // =========================================================
   // 1. Helfer
@@ -176,6 +177,20 @@
       h("a", { class: "los", href: "#lektion/" + l.id }, ersteMal ? "Los geht's" : "Weiter lernen", h("span", {}, "ca. 5 Min")));
   }
 
+  // Einstufung: vorher Einladung, danach Kurzfassung des Ergebnisses
+  const EIN_STUFEN = [["gut", "kann ich"], ["halb", "wackelt"], ["neu", "neu für dich"], ["offen", "nicht getestet"]];
+  function einStufe(id) { const r = S.einstufung && S.einstufung.ergebnis[id]; if (!r) return "offen"; return r[0] === r[1] ? "gut" : r[0] ? "halb" : "neu"; }
+  function einstufungKarte() {
+    if (!E.themen.length) return null;
+    if (!S.einstufung) return h("a", { class: "post-zeile einst-zeile", href: "#einstufung" },
+      h("div", { class: "ein-punkte", "aria-hidden": "true" }, ["gut", "halb", "neu", "gut", "neu", "halb"].map(k => h("i", { class: k }))),
+      h("div", {}, h("b", {}, "Was kannst du schon?"), h("span", {}, E.themen.length + " Grammatik-Themen · ca. 10 Min · zeigt deine Lücken")), h("div", { class: "r" }, ikon(I.pfeil, 18)));
+    const n = k => E.themen.filter(t => einStufe(t.id) === k).length;
+    return h("a", { class: "post-zeile einst-zeile", href: "#einstufung/ergebnis" },
+      h("div", { class: "ein-punkte", "aria-hidden": "true" }, E.themen.map(t => h("i", { class: einStufe(t.id) }))),
+      h("div", {}, h("b", {}, "Deine Einstufung"), h("span", {}, [n("gut") + " kann ich", n("halb") + " wackelt", n("neu") + " neu"].join(" · "))), h("div", { class: "r" }, ikon(I.pfeil, 18)));
+  }
+
   function niveauKarte() {
     const n = Object.keys(S.lektionen).length, w = bekannteWoerter().length;
     const alltag = w ? Math.max(1, Math.round(w / 10)) : 0;     // gemessen an ~1000 Alltagswörtern
@@ -230,7 +245,7 @@
   // =========================================================
   function seiteLernen() {
     zeigen("lernen", h("div", { class: "start" },
-      h("div", { class: "spalte links" }, begruessung(), lektionsFenster(),
+      h("div", { class: "spalte links" }, begruessung(), lektionsFenster(), h("div", { class: "b-einst" }, einstufungKarte()),
         h("div", { class: "b-kurs" }, h("div", { class: "abschnitt" }, "Kurs Griechisch", h("span", {}, K.einheiten.length + " Einheiten")), kursListe())),
       h("div", { class: "spalte rechts" }, wocheKarte(),
         h("div", { class: "b-niveau" }, h("div", { class: "abschnitt" }, "Dein Niveau"), niveauKarte()),
@@ -342,6 +357,30 @@
           h("p", { class: "klein", style: "margin:4px 2px" }, "Der Lernstand bleibt nur auf diesem Gerät und in diesem Browser.")))));
     seite.querySelector(".woche .umschalter button:last-child").click();
   }
+
+  function seiteEinstufung() {
+    if (!S.einstufung) { location.hash = "#einstufung"; return; }
+    const datum = new Date(S.einstufung.t + "T00:00").toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+    const zeilen = E.themen.map(t => { const k = einStufe(t.id), r = S.einstufung.ergebnis[t.id];
+      return h("div", { class: "ein-zeile " + k }, h("i", { class: "ein-punkt" }), h("b", {}, t.titel),
+        h("span", { class: "r" }, EIN_STUFEN.find(x => x[0] === k)[1] + (r ? " · " + r[0] + "/" + r[1] : ""))); });
+    const n = k => E.themen.filter(t => einStufe(t.id) === k).length;
+    const text = "Einstufung Griechisch vom " + datum + ":\n" + E.themen.map(t => { const r = S.einstufung.ergebnis[t.id];
+      return "- " + t.titel + ": " + (r ? r[0] + "/" + r[1] : "nicht getestet"); }).join("\n");
+    const kopieren = h("button", { class: "knopf", onclick: () => {
+      const fertig = () => { kopieren.textContent = "Kopiert"; setTimeout(() => { kopieren.textContent = "Ergebnis kopieren"; }, 2000); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(fertig, () => feld.hidden = false); else feld.hidden = false; } }, "Ergebnis kopieren");
+    const feld = h("textarea", { class: "ein-text", readonly: true, hidden: true, rows: 6 }, text);
+    zeigen("lernen", h("div", { class: "zwei" },
+      h("div", {}, h("a", { class: "zurueck", href: "#lernen" }, ikon(I.zurueck, 16), "Lernen"),
+        h("h2", { class: "titel" }, "Deine Einstufung"),
+        h("p", { class: "unter" }, "vom " + datum + " · " + n("gut") + " kann ich, " + n("halb") + " wackelt, " + n("neu") + " neu für dich"),
+        h("div", { class: "karte ein-liste" }, zeilen)),
+      h("div", { class: "rechts" }, h("div", { class: "abschnitt", style: "margin-top:0" }, "Und jetzt?"),
+        h("div", { class: "karte" }, h("p", { class: "klein", style: "margin:0 0 16px" }, "Die roten und gelben Themen werden die nächsten Einheiten. Was grün ist, musst du nicht noch einmal von vorn lernen."),
+          kopieren, feld, h("a", { class: "knopf leise", href: "#einstufung", style: "margin-top:8px" }, "Test noch einmal machen")))));
+  }
+  function schritteEinstufung() { return E.themen.flatMap(t => t.aufgaben.map(a => ({ typ: "test", thema: t, a }))); }
 
   // Beispiel-Stand: zeigt, wie die App nach ein paar Wochen aussieht
   function beispielLaden() {
@@ -480,8 +519,9 @@
   }
   const sprichKnopf = (text, klein) => h("button", { class: "sprich" + (tonVon(text) ? " da" : "") + (klein ? " klein" : ""), "aria-label": "Vorlesen", onclick: e => { e.stopPropagation(); sprich(text, { immer: true }); }, html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>' });
 
-  function ablauf(titel, schritte, { lektionId = null } = {}) {
+  function ablauf(titel, schritte, { lektionId = null, test = false } = {}) {
     const liste = schritte.slice(), fehlerWoerter = new Set(), wiederholt = new Set();
+    const testErg = {}; let roteSerie = 0;        // Einstufung: Antworten je Thema, Themen ganz ohne Treffer in Folge
     let pos = 0, aufAnhieb = 0, gesamt = 0, serie = 0, besteSerie = 0, aktion = null;
     const start = Date.now(); letzteAktion = Date.now();
     S.einst = S.einst || {};
@@ -491,15 +531,15 @@
       document.body.classList.toggle("mit-umschrift", !!S.einst.umschrift); } }, "Aa");
     document.body.classList.toggle("mit-umschrift", !!S.einst.umschrift);
     const aktLektion = () => { const st = liste[pos]; if (lektionId) return lektion(lektionId); const g = st && st.w && st.w[0]; return g && WORT[g] ? WORT[g].lektion : null; };
-    const spickKnopf = h("button", { class: "um-knopf spick-knopf", title: "Spickzettel", onclick: () => regelBlatt(aktLektion()),
+    const spickKnopf = h("button", { class: "um-knopf spick-knopf", title: "Spickzettel", hidden: test, onclick: () => regelBlatt(aktLektion()),
       html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6M9 11h4"/></svg>' });
     const tonKnopf = h("button", { class: "um-knopf ton-knopf", title: "Ton ein/aus", "aria-pressed": tonAn() ? "true" : "false", onclick: () => {
       S.einst.ton = !tonAn(); speichern(); tonKnopf.setAttribute("aria-pressed", tonAn() ? "true" : "false"); if (!tonAn() && laeuft) laeuft.pause(); },
       html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>' });
     const flaeche = h("div", { class: "flaeche" }), fuss = h("div", { class: "fuss" }), fussInnen = h("div", { class: "fuss-innen" });
     fuss.append(fussInnen);
-    const ziel = lektionId ? "#lernen" : "#trainer";
-    const abbrechen = () => { if (pos === 0 || confirm("Lektion abbrechen? Dein Fortschritt in dieser Lektion geht verloren.")) location.hash = ziel; };
+    const ziel = lektionId || test ? "#lernen" : "#trainer";
+    const abbrechen = () => { if (pos === 0 || confirm(test ? "Einstufung abbrechen? Deine Antworten gehen verloren." : "Lektion abbrechen? Dein Fortschritt in dieser Lektion geht verloren.")) location.hash = ziel; };
     zeigen(null, h("div", { class: "lektion-oben" }, h("button", { class: "zu-knopf", "aria-label": "Schließen", onclick: abbrechen }, ikon(I.zu, 20)),
       h("div", { class: "balken" }, balken), serieEl, spickKnopf, tonKnopf, umKnopf, zaehler), flaeche, fuss);
 
@@ -535,15 +575,17 @@
     }
 
     // Rückmeldung: färbt den Fuß, nennt Lösung und Grund
-    function rueckmeldung(richtig, { loesung = null, warum = null, fast = false } = {}, schritt, wort) {
+    function rueckmeldung(richtig, { loesung = null, warum = null, fast = false, titel: eigenerTitel = null } = {}, schritt, wort) {
       gesamt++;
+      if (test) { const t = schritt.thema, r = (testErg[t.id] = testErg[t.id] || []); r.push(richtig);
+        if (r.length === t.aufgaben.length) roteSerie = r.some(Boolean) ? 0 : roteSerie + 1; }
       if (richtig && !schritt.nochmal) aufAnhieb++;
       serie = richtig ? serie + 1 : 0; besteSerie = Math.max(besteSerie, serie);
       serieEl.hidden = serie < 3; if (serie >= 3) { serieEl.textContent = serie + " in Folge"; serieEl.classList.remove("pop"); void serieEl.offsetWidth; serieEl.classList.add("pop"); }
-      if (!richtig) { if (wort) fehlerWoerter.add(wort); if (!schritt.nochmal && !wiederholt.has(schritt)) { wiederholt.add(schritt); liste.push(Object.assign({}, schritt, { nochmal: true })); } }
+      if (!richtig && !test) { if (wort) fehlerWoerter.add(wort); if (!schritt.nochmal && !wiederholt.has(schritt)) { wiederholt.add(schritt); liste.push(Object.assign({}, schritt, { nochmal: true })); } }
       if (!lektionId && wort) trainerMerken(wort, richtig && !schritt.nochmal);
       const l = wort && WORT[wort] ? WORT[wort].lektion : lektionId ? lektion(lektionId) : null;
-      const titelText = richtig ? (fast ? "Fast perfekt!" : mischen(["Richtig!", "Genau!", "Sehr gut!", "Stimmt!"])[0]) : "Nicht ganz.";
+      const titelText = eigenerTitel || richtig ? eigenerTitel || (fast ? "Fast perfekt!" : mischen(["Richtig!", "Genau!", "Sehr gut!", "Stimmt!"])[0]) : "Nicht ganz.";
       const knopf = h("button", { class: "knopf", onclick: weiter }, "Weiter");
       fuss.className = "fuss zeigen " + (richtig ? "gut" : "nein");
       fussInnen.replaceChildren(h("div", { class: "fuss-zeile" },
@@ -563,9 +605,11 @@
       if (pos >= liste.length) return ende();
       const s = liste[pos];
       // Hören ohne Ton / Sprechen ohne Erkenner: still überspringen (zählt nicht als Fehler)
+      // Einstufung: nach 3 Themen ohne Treffer fragen, ob man aufhören möchte
+      if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, zuordnen, lesen, frage })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -798,6 +842,29 @@
         knoepfe([richtig, ...falsch], richtig, ok => rueckmeldung(ok, { loesung: ok ? null : h("span", { class: "g" }, richtig) }, s))));
     }
 
+    // Einstufung: Lücke mit fester Breite (verrät nicht die Länge), 4 Formen, „Weiß ich nicht“ statt Raten
+    function testAufgabe(s) {
+      const [satz, de, richtig, falsch, warum] = s.a, [vor, nach = ""] = satz.split("___");
+      const lueckenEl = h("span", { class: "luecke test-luecke" }, "\u2003\u2003");
+      const loesung = h("span", { class: "g", lang: "el" }, satz.replace("___", richtig));
+      const aufdecken = ok => { lueckenEl.textContent = richtig; lueckenEl.classList.add(ok ? "gut" : "nein", "gefuellt"); weissNicht.remove(); };
+      const box = knoepfe([richtig, ...falsch], richtig, ok => { aufdecken(ok); rueckmeldung(ok, { loesung: ok ? null : loesung, warum }, s); }, "el");
+      const weissNicht = h("button", { class: "tipp", onclick: () => {
+        box.querySelectorAll(".antwort").forEach(b => { b.disabled = true; b.classList.remove("gewaehlt"); if (b.dataset.wert === richtig) b.classList.add("gut"); });
+        aufdecken(false); rueckmeldung(false, { titel: "Gut, dass du es sagst.", loesung, warum }, s); } }, "Weiß ich nicht");
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(s.thema.titel, weissNicht),
+        h("p", { class: "frage", lang: "el" }, griechisch(vor), lueckenEl, griechisch(nach)), umLinie(satz), h("p", { class: "de" }, de), box));
+    }
+    function testPause() {
+      fuss.className = "fuss"; fussInnen.replaceChildren(); aktion = null;
+      flaeche.replaceChildren(h("div", { class: "aufgabe ende rein" },
+        h("h2", {}, "Ab hier wird es neu für dich"),
+        h("p", { class: "klein", style: "font-size:16px;margin:0 auto 28px;max-width:420px" }, "Die letzten 3 Themen kanntest du noch nicht. Das ist völlig in Ordnung, genau das soll der Test herausfinden. Die restlichen Themen sind wahrscheinlich auch neu."),
+        h("div", { class: "weg", style: "max-width:420px;margin:0 auto;display:grid;gap:8px" },
+          h("button", { class: "knopf", onclick: ende }, "Hier aufhören und Ergebnis sehen"),
+          h("button", { class: "knopf leise", onclick: () => { roteSerie = 0; naechster(); } }, "Trotzdem weitermachen"))));
+    }
+
     // --- Ende ---
     // Neue Postkarte liegt erst umgedreht da; Antippen deckt Foto und Ort auf
     function postUmschlag(p) {
@@ -809,6 +876,11 @@
     }
     function ende() {
       zeitZaehlen(); blaseZu();
+      if (test) {
+        const ergebnis = {};
+        E.themen.forEach(t => { const r = testErg[t.id]; if (r && r.length === t.aufgaben.length) ergebnis[t.id] = [r.filter(Boolean).length, r.length]; });
+        S.einstufung = { t: tag(), ergebnis }; speichern(); location.hash = "#einstufung/ergebnis"; return;
+      }
       fuss.className = "fuss"; fussInnen.replaceChildren();
       const minuten = Math.max(1, Math.round((Date.now() - start) / 60000));
       let neuePostkarte = null, einheitNeuFertig = null;
@@ -860,6 +932,7 @@
   function route() {
     const [teil, id] = location.hash.replace(/^#/, "").split("/");
     if (teil === "lektion" && lektion(id)) { const l = lektion(id); return ablauf(l.titel, schritteFuer(l), { lektionId: id }); }
+    if (teil === "einstufung") return id === "ergebnis" ? seiteEinstufung() : ablauf("Einstufung", schritteEinstufung(), { test: true });
     if (teil === "trainer" && (id === "runde" || id === "frei")) { const s = trainerSchritte(id === "frei"); return s.length ? ablauf(id === "frei" ? "Freies Üben" : "Fällige Wörter", s) : seiteTrainer(); }
     if (teil === "trainer") return seiteTrainer();
     if (teil === "grammatik") return seiteGrammatik();

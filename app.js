@@ -267,11 +267,24 @@
   // =========================================================
   // 6. Reiter
   // =========================================================
+  // Startseite: die nächste Arbeit (und eine zweite, wenn sie höchstens 7 Tage weg ist). Ohne Arbeit oder ohne Netz bleibt der Platz leer.
+  function arbeitBald() {
+    const platz = h("div", { class: "b-schule", hidden: true });
+    schuleLaden().then(ok => {
+      if (!ok || !platz.isConnected) return;
+      const kommend = AV.arbeiten.filter(a => a.datum >= tag()).sort((a, b) => a.datum < b.datum ? -1 : 1).filter((a, i) => i === 0 || (i === 1 && tageBis(a.datum) <= 7));
+      if (!kommend.length) return;
+      platz.append(...kommend.map(a => h("a", { class: "bald", href: "#schule/" + a.id, "data-fach": a.sprache }, h("i", { class: "punkt" }),
+        h("div", {}, h("b", {}, a.fach + " " + bisText(a.datum)), h("small", {}, a.titel + " · " + datumKurz(a.datum))), ikon(I.pfeil, 18))));
+      platz.hidden = false;
+    });
+    return platz;
+  }
   function seiteLernen() {
     zeigen("lernen", h("div", { class: "start" },
       h("div", { class: "spalte links" }, begruessung(), lektionsFenster(), h("div", { class: "b-einst" }, einstufungKarte()),
         h("div", { class: "b-kurs" }, h("div", { class: "abschnitt" }, "Kurs Griechisch", h("span", {}, K.einheiten.length + " Einheiten")), kursListe())),
-      h("div", { class: "spalte rechts" }, wocheKarte(),
+      h("div", { class: "spalte rechts" }, wocheKarte(), arbeitBald(),
         h("div", { class: "b-niveau" }, h("div", { class: "abschnitt" }, "Dein Niveau"), niveauKarte()),
         h("div", { class: "b-post" }, h("div", { class: "abschnitt" }, "Postkarten", h("span", {}, meineKarten().length + " von " + Object.keys(K.postkarten).length)), postkartenZeile()))));
   }
@@ -1102,7 +1115,7 @@
             h("button", { class: "antwort", onclick: tu }, h("span", { class: "taste" }, i + 1), text))));
         muster.hidden = false;
         fuss.className = "fuss"; fussInnen.replaceChildren(h("div", { class: "fuss-zeile" }, h("div", { class: "fuss-info" }, "Vergleiche und bewerte dich selbst.")));
-        muster.scrollIntoView({ block: "nearest" });
+        muster.scrollIntoView({ block: "start" });
       });
     }
     // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---

@@ -541,5 +541,9 @@ body.lernzone[data-fach] .balken i { background:var(--fach); }
 @media (max-width:640px) { .schul-tabelle .schul-feld, .schul-tabelle.lange .schul-feld { min-width:0; margin-top:4px; } }
 /* Schule: frei schreiben + Muster */
 .schul-text { display:block; width:100%; margin-top:20px; font-weight:500; line-height:1.5; resize:vertical; }
-.schul-muster { margin-top:20px; background:var(--karte); border-radius:16px; padding:16px; } .schul-muster > small { color:var(--grau); font-weight:700; }
+.schul-muster { scroll-margin-top:72px; margin-top:20px; background:var(--karte); border-radius:16px; padding:16px; } .schul-muster > small { color:var(--grau); font-weight:700; }
 .muster-frage { margin:20px 0 10px; font-weight:700; }
+/* Startseite: nächste Arbeit */
+.start .b-schule { order:2; display:grid; gap:2px; margin-top:12px; background:var(--karte); border-radius:var(--r); padding:8px; } .start .b-schule[hidden] { display:none; }
+.bald { display:flex; align-items:center; gap:14px; padding:12px; border-radius:16px; } .bald:hover { background:var(--karte2); }
+.bald > div { flex:1; min-width:0; } .bald b { display:block; font-size:16px; } .bald small { color:var(--grau); font-size:13px; } .bald svg { color:var(--grau2); flex:none; }

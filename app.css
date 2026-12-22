@@ -535,3 +535,7 @@ body.lernzone[data-fach] .balken i { background:var(--fach); }
 .schul-satz { line-height:2.2; } .schul-satz .schul-feld { margin:0 4px; vertical-align:baseline; }
 .schul-loesung { color:var(--ok); font-weight:800; font-size:16px; line-height:1.4; margin-right:4px; }
 .nachschau-teil + .nachschau-teil { margin-top:28px; }
+/* Schule: Tabelle zum Ausfüllen */
+.schul-tabelle .schul-feld { width:100%; min-width:7ch; font-size:16px; padding:8px 10px; } .schul-tabelle.lange .schul-feld { min-width:26ch; }
+.schul-tabelle .schul-loesung { display:block; margin:4px 0 0; } .schul-tabelle .schul-loesung[hidden] { display:none; } .schul-tabelle .schon { color:var(--ok); }
+@media (max-width:640px) { .schul-tabelle .schul-feld, .schul-tabelle.lange .schul-feld { min-width:0; margin-top:4px; } }

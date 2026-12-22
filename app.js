@@ -489,7 +489,7 @@
             h("div", { class: "ab-text" }, h("b", {}, ab.titel), ab.kurz ? h("small", {}, ab.kurz) : null),
             n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Lernen") : null,
             h("a", { class: "ab-knopf leise", href: original(id, ab.id) }, "Öffnen")); })),
-        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Lückensätze sind dabei. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
+        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Lückensätze und Tabellen sind dabei. Texte, Markieren und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
   }
 
   // Tipps, die nur die Bedienung der alten Seite erklären, fallen weg
@@ -501,6 +501,7 @@
     if (b.typ !== "uebung") return [];
     if (b.art === "auswahl") return mischen(auswahlVon({ bloecke: [b] })).slice(0, 6).map(x => Object.assign({ typ: "schulfrage" }, x));
     if (b.art === "luecke") return wahl(6).filter(it => /\{\{.+?\}\}/.test(it.s || "")).map(it => ({ typ: "schulluecke", it, auftrag: b.auftrag }));
+    if (b.art === "tabelle" && Array.isArray(b.zeilen)) return [{ typ: "schultabelle", t: b, auftrag: b.auftrag }];
     return [];
   }
   // Vergleich im Schulteil: Akzente und Umlaute zählen (anders als im Griechischen), Groß/klein, Satzzeichen und Längenstriche nicht
@@ -754,7 +755,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulluecke, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulluecke, schultabelle, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -1056,6 +1057,25 @@
         rueckmeldung(ok, { titel: ok ? (zweiter ? "Jetzt stimmt's!" : null) : felder.length > 1 ? r + " von " + felder.length + " richtig" : null,
           loesung: ok ? null : felder.map(f => f.ans[0]).join(" · "), warum: s.it.why ? h("span", { html: md(s.it.why) }) : null }, s); });
       flaeche.append(h("div", { class: "aufgabe" }, anweisung(auftragText(s.auftrag, "Füll die Lücke"), nachschauen(s)), satz, fastEl));
+    }
+    // --- Schule: Tabelle ausfüllen. „=…“ ist vorgegeben; in der Wiederholung sind nur noch die falschen Felder offen ---
+    function schultabelle(s) {
+      const t = s.t, felder = [], kopf = t.kopf || [];
+      const lang = Math.max(...t.zeilen.flatMap(z => z.slice(1).map(c => c.split("|")[0].length)));
+      const zeilen = t.zeilen.map((z, i) => h("tr", {}, h("th", { html: md(z[0]) }), z.slice(1).map((c, j) => {
+        const k = i + ":" + j, ort = { "data-k": kopf[j + 1] ? ohneMd(kopf[j + 1]) : null };
+        if (c.startsWith("=")) return h("td", ort, h("b", { html: md(c.slice(1)) }));
+        if (s.offen && !s.offen.has(k)) return h("td", ort, h("b", { class: "schon" }, c.split("|")[0]));
+        const inp = schulFeld(), loes = h("span", { class: "schul-loesung", hidden: true });
+        inp.setAttribute("aria-label", ohneMd([z[0], kopf[j + 1]].filter(Boolean).join(", ")) || "Feld"); felder.push({ k, inp, ans: c.split("|"), loes });
+        return h("td", ort, inp, loes); })));
+      const fastEl = schulFelder(felder, (r, zweiter) => { const ok = r === felder.length;
+        if (!ok) s.offen = new Set(felder.filter(f => !f.ok).map(f => f.k));
+        rueckmeldung(ok, { titel: ok ? (zweiter ? "Jetzt stimmt's!" : null) : r + " von " + felder.length + " richtig",
+          warum: ok ? null : s.nochmal ? "Die Lösungen stehen grün in der Tabelle." : "Die Lösungen stehen grün in der Tabelle. Die falschen Felder kommen am Ende noch einmal." }, s); });
+      flaeche.append(h("div", { class: "aufgabe breit" }, anweisung(auftragText(s.auftrag, "Füll die Tabelle aus"), nachschauen(s)),
+        t.titel ? h("h3", { class: "erkl-titel", html: md(t.titel) }) : null,
+        h("div", { class: "tafel-rahmen" }, h("table", { class: "tafel schul-tabelle" + (lang > 20 ? " lange" : "") }, kopf.length ? h("tr", {}, kopf.map(k => h("th", { html: md(k) }))) : null, zeilen)), fastEl));
     }
     // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---
     function schulfrage(s) {

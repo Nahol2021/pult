@@ -489,7 +489,7 @@
             h("div", { class: "ab-text" }, h("b", {}, ab.titel), ab.kurz ? h("small", {}, ab.kurz) : null),
             n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Lernen") : null,
             h("a", { class: "ab-knopf leise", href: original(id, ab.id) }, "Öffnen")); })),
-        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Lückensätze und Tabellen sind dabei. Texte, Markieren und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
+        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen, Fragen, Lückensätze, Tabellen und freie Antworten. Texte zum Übersetzen und Markieren öffnen vorerst noch in der Arbeitsvorbereitung.")]));
   }
 
   // Tipps, die nur die Bedienung der alten Seite erklären, fallen weg
@@ -502,6 +502,7 @@
     if (b.art === "auswahl") return mischen(auswahlVon({ bloecke: [b] })).slice(0, 6).map(x => Object.assign({ typ: "schulfrage" }, x));
     if (b.art === "luecke") return wahl(6).filter(it => /\{\{.+?\}\}/.test(it.s || "")).map(it => ({ typ: "schulluecke", it, auftrag: b.auftrag }));
     if (b.art === "tabelle" && Array.isArray(b.zeilen)) return [{ typ: "schultabelle", t: b, auftrag: b.auftrag }];
+    if (b.art === "frei") return wahl(3).filter(it => it.q && it.m).map(it => ({ typ: "schulfrei", it, auftrag: b.auftrag, schluessel: id + "/" + b.id + "/" + items.indexOf(it) }));
     return [];
   }
   // Vergleich im Schulteil: Akzente und Umlaute zählen (anders als im Griechischen), Groß/klein, Satzzeichen und Längenstriche nicht
@@ -690,6 +691,7 @@
       h("div", { class: "balken" }, balken), serieEl, spickKnopf, tonKnopf, umKnopf, zaehler), flaeche, fuss);
 
     const tasten = e => {
+      if (e.target.matches("textarea")) return;
       if (e.target.matches("input") && e.key !== "Enter") return;
       if (e.key === "Enter" && aktion) { e.preventDefault(); aktion(); return; }
       const n = parseInt(e.key, 10);
@@ -755,7 +757,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulluecke, schultabelle, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulluecke, schultabelle, schulfrei, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -1076,6 +1078,32 @@
       flaeche.append(h("div", { class: "aufgabe breit" }, anweisung(auftragText(s.auftrag, "Füll die Tabelle aus"), nachschauen(s)),
         t.titel ? h("h3", { class: "erkl-titel", html: md(t.titel) }) : null,
         h("div", { class: "tafel-rahmen" }, h("table", { class: "tafel schul-tabelle" + (lang > 20 ? " lange" : "") }, kopf.length ? h("tr", {}, kopf.map(k => h("th", { html: md(k) }))) : null, zeilen)), fastEl));
+    }
+    // --- Schule: frei schreiben, dann mit dem Muster vergleichen und selbst bewerten ---
+    // Entwürfe liegen getrennt vom Lernstand in „pult.frei“, damit beim Abbrechen kein Text verloren geht; nach dem Bewerten weg.
+    function schulfrei(s) {
+      const it = s.it, lesen = () => { try { return JSON.parse(localStorage.getItem("pult.frei") || "{}"); } catch { return {}; } };
+      const merken = v => { const alle = lesen(); if (v) alle[s.schluessel] = v; else delete alle[s.schluessel]; try { localStorage.setItem("pult.frei", JSON.stringify(alle)); } catch {} };
+      const feld = h("textarea", { class: "schul-feld schul-text", rows: it.hoch ? 9 : 4, placeholder: typeof it.platz === "string" ? it.platz : "Deine Antwort …", "aria-label": "Deine Antwort", spellcheck: "false" });
+      feld.value = lesen()[s.schluessel] || "";
+      feld.addEventListener("input", () => { merken(feld.value.trim() ? feld.value : ""); if (Date.now() - letzteAktion > 20000) zeitZaehlen(); });
+      const muster = h("div", { class: "schul-muster", hidden: true });
+      const bewerten = (ok, teils) => {
+        merken(""); muster.querySelectorAll(".antwort").forEach(b => { b.disabled = true; });
+        wiederholt.add(s);                                 // lange Texte nicht in derselben Runde noch einmal verlangen
+        rueckmeldung(ok, { titel: teils ? "Schon nah dran." : ok ? null : "Gut, dass du ehrlich bist.", warum: ok && !teils ? null : "Schau dir an, was im Muster steht und bei dir fehlt." }, teils ? Object.assign({}, s, { nochmal: true }) : s);
+      };
+      flaeche.append(h("div", { class: "aufgabe breit" }, anweisung(auftragText(s.auftrag, "Schreib deine Antwort"), nachschauen(s)),
+        h("div", { class: "frage de-frage schul-frage", html: md(it.q) }), feld, muster));
+      fussKnopf("Muster zeigen", () => {
+        aktion = null; feld.readOnly = true; feld.blur();
+        muster.append(h("small", {}, "Muster"), h("div", { class: "erkl-text", html: md(it.m) }), h("p", { class: "muster-frage" }, "Wie gut war deine Antwort?"),
+          h("div", { class: "antworten eine-spalte" }, [["Passt", () => bewerten(true)], ["Teilweise", () => bewerten(true, true)], ["Noch nicht", () => bewerten(false)]].map(([text, tu], i) =>
+            h("button", { class: "antwort", onclick: tu }, h("span", { class: "taste" }, i + 1), text))));
+        muster.hidden = false;
+        fuss.className = "fuss"; fussInnen.replaceChildren(h("div", { class: "fuss-zeile" }, h("div", { class: "fuss-info" }, "Vergleiche und bewerte dich selbst.")));
+        muster.scrollIntoView({ block: "nearest" });
+      });
     }
     // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---
     function schulfrage(s) {

@@ -539,3 +539,7 @@ body.lernzone[data-fach] .balken i { background:var(--fach); }
 .schul-tabelle .schul-feld { width:100%; min-width:7ch; font-size:16px; padding:8px 10px; } .schul-tabelle.lange .schul-feld { min-width:26ch; }
 .schul-tabelle .schul-loesung { display:block; margin:4px 0 0; } .schul-tabelle .schul-loesung[hidden] { display:none; } .schul-tabelle .schon { color:var(--ok); }
 @media (max-width:640px) { .schul-tabelle .schul-feld, .schul-tabelle.lange .schul-feld { min-width:0; margin-top:4px; } }
+/* Schule: frei schreiben + Muster */
+.schul-text { display:block; width:100%; margin-top:20px; font-weight:500; line-height:1.5; resize:vertical; }
+.schul-muster { margin-top:20px; background:var(--karte); border-radius:16px; padding:16px; } .schul-muster > small { color:var(--grau); font-weight:700; }
+.muster-frage { margin:20px 0 10px; font-weight:700; }

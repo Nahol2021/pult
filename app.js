@@ -489,18 +489,33 @@
             h("div", { class: "ab-text" }, h("b", {}, ab.titel), ab.kurz ? h("small", {}, ab.kurz) : null),
             n ? h("a", { class: "ab-knopf", href: "#schulrunde/" + id + "/" + ab.id }, "Lernen") : null,
             h("a", { class: "ab-knopf leise", href: original(id, ab.id) }, "Öffnen")); })),
-        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
+        h("p", { class: "klein hinweis-original" }, "„Lernen“ läuft hier in Pult: Erklärungen und Fragen. Lückensätze sind dabei. Texte, Markieren, Tabellen und Probearbeit öffnen vorerst noch in der Arbeitsvorbereitung.")]));
   }
 
   // Tipps, die nur die Bedienung der alten Seite erklären, fallen weg
   const bedienTipp = b => b.typ === "tipp" && /So geht's|Lückenliste|Minuten|Lösung zeigen|auswerten/.test(b.html || "");
   const erklBlock = b => (b.typ === "regel" && b.html) || (b.typ === "tafel" && Array.isArray(b.zeilen)) || (b.typ === "bild" && b.html) || (b.typ === "tipp" && b.html && !bedienTipp(b));
+  // Eine Übung → Schritte. „mischen: false“ heißt: die Sätze gehören zusammen, also alle und in Reihenfolge
+  function uebungSchritte(b, id) {
+    const items = Array.isArray(b.items) ? b.items : [], wahl = n => b.mischen === false ? items : mischen(items).slice(0, n);
+    if (b.typ !== "uebung") return [];
+    if (b.art === "auswahl") return mischen(auswahlVon({ bloecke: [b] })).slice(0, 6).map(x => Object.assign({ typ: "schulfrage" }, x));
+    if (b.art === "luecke") return wahl(6).filter(it => /\{\{.+?\}\}/.test(it.s || "")).map(it => ({ typ: "schulluecke", it, auftrag: b.auftrag }));
+    return [];
+  }
+  // Vergleich im Schulteil: Akzente und Umlaute zählen (anders als im Griechischen), Groß/klein, Satzzeichen und Längenstriche nicht
+  const schulNorm = s => String(s).normalize("NFD").replace(/[\u0304\u0306]/g, "").normalize("NFC").toLowerCase().replace(/[–−]/g, "-").replace(/[’‘´`]/g, "'")
+    .replace(/[.,;:!?¡¿"„“”()]/g, " ").replace(/\s+/g, " ").trim();
+  const ohneZeichen = s => schulNorm(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const auftragText = (t, sonst) => ohneMd(t || "").replace(/\s*Enter springt weiter\./g, "").trim() || sonst;
   // Lernen: der Abschnitt in seiner Reihenfolge – erst die Erklärung, dann die Fragen dazu (höchstens 6 je Übung)
   function schritteSchulrunde(id, abId) {
     const inh = AV.inhalte[id], ab = inh && (inh.abschnitte || []).find(x => x.id === abId);
     if (!ab) return [];
-    return (ab.bloecke || []).flatMap(b => erklBlock(b) ? [{ typ: "erklaerung", b }]
-      : auswahlVon({ bloecke: [b] }).length ? mischen(auswahlVon({ bloecke: [b] })).slice(0, 6).map(x => Object.assign({ typ: "schulfrage" }, x)) : []);
+    const vorher = [];                                     // Erklärungen und Material davor: in jeder Übung über „Nachschauen“ erreichbar
+    return (ab.bloecke || []).flatMap(b => {
+      if (erklBlock(b)) { vorher.push(b); return [{ typ: "erklaerung", b }]; }
+      return uebungSchritte(b, id).map(x => Object.assign(x, { vorher: vorher.slice() })); });
   }
   function schritteSchulvok(id) {
     const a = AV.arbeiten.find(x => x.id === id), vok = vokabelnVon(id), t = tag();
@@ -739,7 +754,7 @@
       if (s.typ === "test" && roteSerie >= 3 && s.a === s.thema.aufgaben[0]) return testPause();
       if ((s.typ === "hoeren" && (!tonAn() || !tonVon(s.satz.g))) || (s.typ === "sprechen" && !sprechenMoeglich())) { liste.splice(pos, 1); return naechster(); }
       flaeche.replaceChildren(); aktion = null;
-      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
+      ({ neu, auswahl, luecke, bauen, hoeren: bauen, sprechen, entdecken, tippen, lueckeTippen, uebersetzen, schulfrage, schulluecke, schulvok, erklaerung, zuordnen, lesen, frage, test: testAufgabe })[s.typ](s);
       const kasten = flaeche.firstElementChild; if (kasten) kasten.classList.add("rein");
       const erstes = flaeche.querySelector("input"); if (erstes && matchMedia("(hover:hover)").matches) erstes.focus();
     }
@@ -989,19 +1004,63 @@
     }
 
     // --- Schule: Erklärung (Regel, Tafel, Bild, Tipp aus der Arbeitsvorbereitung) – lesen, dann weiter ---
-    function erklaerung(s) {
-      const b = s.b, inhalt = b.typ === "tafel"
+    const erklInhalt = b => b.typ === "tafel"
         ? h("div", { class: "tafel-rahmen" }, h("table", { class: "tafel" }, b.kopf ? h("tr", {}, b.kopf.map(k => h("th", { html: md(k) }))) : null,
             b.zeilen.map(z => h("tr", {}, z.map((c, j) => h(j ? "td" : "th", { html: md(c), "data-k": j && b.kopf ? ohneMd(b.kopf[j] || "") : null }))))))
         : h("div", { class: "erkl-text" + (b.typ === "bild" ? " erkl-bild" : ""), html: md(b.html) });
+    function erklaerung(s) {
+      const b = s.b, inhalt = erklInhalt(b);
       flaeche.append(h("div", { class: "aufgabe erkl" }, anweisung(b.typ === "tipp" ? "Tipp" : "Erklärung"),
         b.titel ? h("h3", { class: "erkl-titel", html: md(b.titel) }) : null, inhalt, b.unter ? h("p", { class: "klein", html: md(b.unter) }) : null));
       fussKnopf("Verstanden", weiter);
     }
+    // „Nachschauen“: Erklärungen und Material dieses Abschnitts über der Aufgabe öffnen
+    const nachschauen = s => s.vorher && s.vorher.length ? h("button", { class: "tipp", onclick: () => {
+      const blatt = h("div", { class: "blatt", onclick: e => { if (e.target === blatt) blatt.remove(); } }, h("div", { class: "blatt-innen" },
+        h("div", { class: "sz-kopf" }, h("h2", {}, "Nachschauen"), h("button", { class: "zu-knopf", "aria-label": "Schließen", onclick: () => blatt.remove() }, ikon(I.zu, 20))),
+        s.vorher.map(b => h("div", { class: "nachschau-teil" }, b.titel ? h("h3", { class: "erkl-titel", html: md(b.titel) }) : null, erklInhalt(b)))));
+      document.body.append(blatt); } }, "Nachschauen") : null;
+    // --- Schule: Felder zum Eintippen (Lücken und Tabellen). felder = [{ inp, ans: [Lösung, Varianten …], loes }]
+    // Stimmen nur Akzente/Umlaute nicht, gibt es einmal einen Hinweis und noch einen Versuch.
+    const schulFeld = (platzhalter = "") => h("input", { class: "schul-feld", type: "text", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", placeholder: platzhalter, "aria-label": platzhalter || "Lücke" });
+    function schulFelder(felder, fertig) {
+      let zweiter = false;
+      const fastEl = h("div", { class: "fast-hinweis", hidden: true });
+      const stimmt = f => f.ans.some(a => schulNorm(a) === schulNorm(f.inp.value)), nurZeichen = f => !stimmt(f) && f.ans.some(a => ohneZeichen(a) === ohneZeichen(f.inp.value));
+      const pruefen = fussKnopf("Prüfen", () => {
+        const fast = felder.filter(nurZeichen);
+        if (fast.length && !zweiter) { zweiter = true; fastEl.hidden = false; fastEl.textContent = "Fast – achte auf Akzente und Umlaute. Versuch's noch einmal.";
+          fast.forEach(f => f.inp.classList.add("fast")); fast[0].inp.focus(); return; }
+        fastEl.hidden = true;
+        felder.forEach(f => { f.ok = stimmt(f); f.inp.disabled = true; f.inp.classList.remove("fast"); f.inp.classList.add(f.ok ? "gut" : "nein"); if (!f.ok) { f.loes.textContent = f.ans[0]; f.loes.hidden = false; } });
+        fertig(felder.filter(f => f.ok).length, zweiter);
+      });
+      felder.forEach((f, i) => f.inp.addEventListener("keydown", e => {
+        if (e.key !== "Enter") return;
+        e.preventDefault(); e.stopPropagation();
+        const leer = felder.slice(i + 1).concat(felder.slice(0, i)).find(x => !x.inp.value.trim());
+        if (leer) leer.inp.focus(); else if (f.inp.value.trim()) pruefen.click();
+      }));
+      return fastEl;
+    }
+    // --- Schule: Lückensatz {{Lösung|Variante::Hinweis}} ---
+    function schulluecke(s) {
+      const felder = [], satz = h("p", { class: "frage de-frage schul-frage schul-satz" });
+      s.it.s.split(/(\{\{.+?\}\})/).forEach(teil => {
+        const m = teil.match(/^\{\{(.+?)\}\}$/);
+        if (!m) { satz.append(h("span", { html: md(teil) })); return; }
+        const [a, hinweis] = m[1].split("::"), ans = a.split("|"), inp = schulFeld(hinweis), loes = h("span", { class: "schul-loesung", hidden: true });
+        inp.style.width = Math.max(ans[0].length, (hinweis || "").length, 5) + 4 + "ch"; felder.push({ inp, ans, loes }); satz.append(inp, loes);
+      });
+      const fastEl = schulFelder(felder, (r, zweiter) => { const ok = r === felder.length;
+        rueckmeldung(ok, { titel: ok ? (zweiter ? "Jetzt stimmt's!" : null) : felder.length > 1 ? r + " von " + felder.length + " richtig" : null,
+          loesung: ok ? null : felder.map(f => f.ans[0]).join(" · "), warum: s.it.why ? h("span", { html: md(s.it.why) }) : null }, s); });
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(auftragText(s.auftrag, "Füll die Lücke"), nachschauen(s)), satz, fastEl));
+    }
     // --- Schule: Auswahl-Fragen aus der Arbeitsvorbereitung ---
     function schulfrage(s) {
       const f = s.f, richtig = f.o[f.a];
-      flaeche.append(h("div", { class: "aufgabe" }, anweisung(s.auftrag ? ohneMd(s.auftrag) : "Wähle die richtige Antwort"),
+      flaeche.append(h("div", { class: "aufgabe" }, anweisung(auftragText(s.auftrag, "Wähle die richtige Antwort"), nachschauen(s)),
         h("p", { class: "frage de-frage schul-frage", html: md(f.q) }),
         knoepfe(f.o.map(ohneMd), ohneMd(richtig), ok => rueckmeldung(ok, { loesung: ok ? null : ohneMd(richtig), warum: f.why ? h("span", { html: md(f.why) }) : null }, s), "de", !!f.fest)));
     }

@@ -526,3 +526,12 @@ body.schulbereich { --akzent:#f2f2f0; --akzent-text:#0b0b0c; --akzent-weich:rgba
 body.schulbereich .schul-held { background:var(--karte); color:var(--text); box-shadow:inset 0 4px 0 var(--fach, var(--grau2)); }
 body.lernzone[data-fach]::before { content:""; position:fixed; top:0; left:0; right:0; height:4px; background:var(--fach); z-index:55; }
 body.lernzone[data-fach] .balken i { background:var(--fach); }
+
+/* Schule: Felder zum Eintippen (Lücken, Tabellen), „Nachschauen“ */
+.schul-feld { max-width:100%; background:var(--karte); border:1.5px solid var(--linie); border-radius:12px; padding:8px 12px; font:inherit; font-size:18px; font-weight:700; color:var(--text); outline:none; }
+.schul-feld::placeholder { color:var(--grau); font-weight:500; }
+.schul-feld:focus { border-color:var(--akzent); }
+.schul-feld.fast { border-color:#f2c94c; } .schul-feld.gut { border-color:var(--ok); color:var(--ok); opacity:1; } .schul-feld.nein { border-color:var(--nein); color:var(--nein); opacity:1; }
+.schul-satz { line-height:2.2; } .schul-satz .schul-feld { margin:0 4px; vertical-align:baseline; }
+.schul-loesung { color:var(--ok); font-weight:800; font-size:16px; line-height:1.4; margin-right:4px; }
+.nachschau-teil + .nachschau-teil { margin-top:28px; }
